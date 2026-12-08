@@ -28,6 +28,9 @@ You play a store clerk on the shop floor. **Drag anywhere on the screen** to wal
 - **Delivery truck:** stockroom crates hold a limited number of boxes. A truck pulls up to the loading dock (top of the store) and refills them every 40 seconds. Upgrade with **Bigger Deliveries** and **Faster Trucks** in the Upgrades menu.
 - **Service Station jobs:** customers bring a **Repair** (no parts), an **Upgrade** (one part, like a GPU) or a **Full Build** (case + GPU, plus CPU and RAM once unlocked). Carry the parts to the bench, then stand on the pink circle to work. The tech takes parts off the shelves on their own.
 - **Rush events:** every few minutes (once Monitors are unlocked): *GPU Launch Day*, *Black Friday* (double prices), *Build Season* (jobs pay double) or *Back to School*.
+- **Daily reward (🎁 button, top right):** the first time you open the game each day, a 7-day calendar gives a reward: cash (based on your $/min), a 2× Income boost, a free truck, and a ⭐ Star on day 7. Missing a day doesn't restart the week, and each new week is a bit bigger.
+- **2× Income (button above the ⭐):** watch a short ad to double everything you earn for 30 minutes. It stacks up to 4 hours (8 ads a day) and only counts down while you play.
+- **Optional ads:** you can also watch an ad to double your Welcome back earnings, call the truck right away when the stockroom is empty, finish an Upgrade or Full Build job instantly, or double what a rush event made. Occasional full-screen ads appear only at breaks (closing Upgrades, after a Franchise), never in your first 10 minutes. **Remove Ads** turns those off and makes every ad reward free. In this web version a 3-second stand-in plays instead of a real ad.
 - **Missions (📋 button):** 3 daily missions with cash rewards that reset at midnight, plus achievements that each give a ⭐ Star.
 - **Store upgrades:** after expanding, the Upgrades menu offers Advertising, Premium Displays and Pro Repair Kits, and the Missions panel has Store goals with cash rewards.
 - **Staff Break Room:** after expanding, a $60K pad in the wing's bottom-right corner builds a break room. Upgrade it to Lv 5 in the Upgrades menu; each level adds furniture and makes all staff 5% faster.
@@ -44,7 +47,7 @@ Open **⚙️ Settings → 🛠️ Admin tools**:
 
 - **Unlimited money:** your balance stays topped up and floor pads complete instantly. Turning it off restores your real balance, plus anything you really earned meanwhile. Admin money never counts toward lifetime earnings, Stars or achievements.
 - **Game speed:** 1x / 2x / 5x / 10x for shoppers, staff, trucks and timers (your character keeps normal speed).
-- **Shortcuts:** unlock everything, hire all staff, fill shelves & crates, call the truck, start a rush event, add $1M lifetime earnings (to test Franchise), finish today's missions.
+- **Shortcuts:** unlock everything, hire all staff, fill shelves & crates, call the truck, start a rush event, add $1M lifetime earnings (to test Franchise), finish today's missions, make the next daily reward claimable, and pretend Remove Ads was bought.
 
 While admin tools are active, the store name at the top shows **🛠️ ADMIN**.
 

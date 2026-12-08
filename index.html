@@ -24,6 +24,7 @@
         <button id="missionsBtn" class="icon-btn" aria-label="Missions">📋<i class="dot"></i></button>
       </div>
       <div id="storeName">Byte Depot</div>
+      <button id="giftBtn" class="icon-btn hidden" aria-label="Daily reward">🎁<i class="dot"></i></button>
     </header>
 
     <main id="stage">
@@ -36,6 +37,8 @@
         <div id="income"><span id="incomeVal">$0</span>/min</div>
       </div>
       <button id="upgradeBtn" class="buy-mode" aria-label="Upgrades">⬆️<i class="dot"></i></button>
+      <button id="boostBtn" class="hidden" aria-label="2× Income">📺 2× Income</button>
+      <div id="adChips"></div>
       <div id="tutCard" aria-live="polite"></div>
       <div id="tutBubble">Tap here to spend money on upgrades. Leveling a section raises its prices!</div>
       <div id="tutDone"></div>
@@ -46,6 +49,12 @@
   <div id="toasts"></div>
   <div id="levelBanner" aria-live="polite"></div>
   <div id="fx"></div>
+  <div id="adCover" class="hidden"><div class="ad-box">
+    <div class="ad-badge">AD</div><div class="ad-emoji">📺</div>
+    <h2 id="adTitle">Watching an ad…</h2>
+    <p>In the App Store version, a short video ad plays here.</p>
+    <button id="adClose" class="btn green disabled">Reward in 3…</button>
+  </div></div>
 
   <script src="game.js"></script>
 </body>

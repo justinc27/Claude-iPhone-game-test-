@@ -145,6 +145,11 @@ function freshState(keep = {}) {
     stars: keep.stars || 0, starsClaimed: keep.starsClaimed || 0, franchises: keep.franchises || 0,
     achDone: keep.achDone || [], achClaimed: keep.achClaimed || [], daily: keep.daily || null,
     starPerks: keep.starPerks || {},
+    // the daily login calendar (next day to claim, weeks finished, dates claimed and shown), the 2× Income boost
+    // (seconds left, and ads watched today), Remove Ads, and total play time (full-screen ads wait 10 minutes)
+    login: keep.login || { day: 0, week: 0, last: '', shown: '' },
+    boost: keep.boost || { left: 0, day: '', watched: 0 },
+    noAds: !!keep.noAds, playTime: keep.playTime || 0,
     storeName: keep.storeName || 'Byte Depot',
     sound: keep.sound !== undefined ? keep.sound : true,
     haptics: keep.haptics !== undefined ? keep.haptics : true,
@@ -165,7 +170,7 @@ function freshState(keep = {}) {
     admin: keep.admin || { unlimited: false, speed: 1, savedMoney: 0 },
     player: { x: 300, y: 640 },
     carry: [],
-    rate: 0,
+    rate: 0, rateBase: 0,   // $/second, with and without the 2× boost
     lastSeen: Date.now(),
   };
 }
@@ -202,6 +207,8 @@ function mergeSave(s) {
   merged.crates = Object.assign(base0.crates, s.crates || {});
   merged.piles = Array.isArray(s.piles) ? s.piles : [0, 0];
   merged.storeUp = Object.assign({ ads: 0, displays: 0, tools: 0 }, s.storeUp || {});
+  merged.login = Object.assign({ day: 0, week: 0, last: '', shown: '' }, s.login || {});
+  merged.boost = Object.assign({ left: 0, day: '', watched: 0 }, s.boost || {});
   return merged;
 }
 function load() {
@@ -275,6 +282,7 @@ function earn(amount, x, y, style) {
   amount = Math.round(amount);
   if (amount <= 0) return;
   rateBucket += amount;
+  if (rushEvent) eventEarned += amount;
   bank(amount, x, y, style);
 }
 // Put money in your pocket (sales already counted when they happened)
@@ -877,11 +885,11 @@ function updateRegister(dt) {
     sfx.scan();
     if (front.scanned >= front.cart.length) {
       const lucky = Math.random() < 0.03 * perkLv('luckyCustomers');
-      const total = Math.round(front.cart.reduce((sum, id) => sum + price(id), 0) * eventPriceMult() * (lucky ? 2 : 1));
+      const total = Math.round(front.cart.reduce((sum, id) => sum + price(id), 0) * eventPriceMult() * boostMult() * (lucky ? 2 : 1));
       if (lucky) fx.push({ type: 'text', text: '🍀 LUCKY x2', x: REG[l].x, y: REG[l].y - 70, t: 0, life: 1.3, big: true });
       // Cash goes on the counter; if you're the one at the register it goes straight in your pocket
       if (dist(state.player, REG[l]) < REG_RADIUS) earn(total, REG[l].x, REG[l].y - 40, 'bills');
-      else { state.piles[l] += total; rateBucket += total; }
+      else { state.piles[l] += total; rateBucket += total; if (rushEvent) eventEarned += total; }
       track('serve', null, 1);
       for (const id of front.cart) track('sell', id, 1);
       sfx.cash();
@@ -914,7 +922,7 @@ function missingParts(job) {
   return need;
 }
 function jobPay(job) {
-  return Math.round((price('svc') * JOBS[job.type].pay + job.parts.reduce((a, id) => a + price(id), 0)) * eventBuildPay() * (1 + 0.15 * storeLv('tools')));
+  return Math.round((price('svc') * JOBS[job.type].pay + job.parts.reduce((a, id) => a + price(id), 0)) * eventBuildPay() * boostMult() * (1 + 0.15 * storeLv('tools')));
 }
 function currentJobCustomer() { return customers.find(x => x.state === 'svc' && !x.path.length); }
 let handTimer = 0, techPullTimer = 0, partPullTimer = 0;
@@ -961,17 +969,19 @@ function updateService(dt) {
   if (!rate) return;
   buildProgress += rate * dt;
   if (Math.random() < dt * 6) fx.push({ type: 'spark', x: SEC.svc.bench.x + 30 + Math.random() * 120, y: SEC.svc.bench.y + 10, t: 0 });
-  if (buildProgress >= 1) {
-    buildProgress = 0;
-    state.built++; state.storeBuilt++;
-    const pay = jobPay(job);
-    if (playerHere) earn(pay, SEC.svc.custSpot.x, SEC.svc.custSpot.y - 40);
-    else { state.benchPile += pay; rateBucket += pay; }
-    track('build', job.type, 1);
-    sfx.cash();
-    c.carryPC = job.type !== 'repair';
-    leave(c, 'happy');
-  }
+  if (buildProgress >= 1) completeJob(c, job, playerHere);
+}
+// A finished job pays into your pocket if you're working it (or watched an ad to finish it), else onto the bench
+function completeJob(c, job, toPocket) {
+  buildProgress = 0;
+  state.built++; state.storeBuilt++;
+  const pay = jobPay(job);
+  if (toPocket) earn(pay, SEC.svc.custSpot.x, SEC.svc.custSpot.y - 40);
+  else { state.benchPile += pay; rateBucket += pay; if (rushEvent) eventEarned += pay; }
+  track('build', job.type, 1);
+  sfx.cash();
+  c.carryPC = job.type !== 'repair';
+  leave(c, 'happy');
 }
 
 // ---------- Hooks filled in by later features ----------
@@ -1066,6 +1076,7 @@ function doFranchise() {
     restocked: state.restocked, sold: state.sold, stars: state.stars + gain, starsClaimed: state.starsClaimed + gain,
     franchises: state.franchises + 1, achDone: state.achDone, achClaimed: state.achClaimed, daily: state.daily,
     starPerks: state.starPerks, tut: state.tut, tipsSeen: state.tipsSeen,
+    login: state.login, boost: state.boost, noAds: state.noAds, playTime: state.playTime,
     admin: { ...state.admin, savedMoney: 0 },
   };
   state = freshState(keep);
@@ -1074,10 +1085,11 @@ function doFranchise() {
   if (perkLv('veteranStaff') >= 2) { state.staff.stocker = true; state.staffPaid.stocker = STAFF.stocker.cost; }
   customers = []; queues = [[], []]; fx = []; buildProgress = 0;
   for (const k in npcs) delete npcs[k];
-  truck.phase = 'away'; truckTimer = 30; rushEvent = null;
+  truck.phase = 'away'; truckTimer = 30; rushEvent = null; pendingRush = null;
   rebuildGrid();
   save(true); closeModal(); confetti(); sfx.unlock();
   toast(`⭐ Welcome to your new ${theme().name}! Profit x${starMult().toFixed(2)}`);
+  later(1500, maybeInterstitial);
 }
 
 // ---------- Missions & achievements ----------
@@ -1205,10 +1217,15 @@ const EVENTS = [
   { id: 'school', icon: '🎒', name: 'Back to School!', desc: 'Students rush in for accessories', dur: 45, ok: () => state.sec.case.unlocked, spawn: 2.5, want: 'acc' },
 ];
 let rushEvent = null, eventLeft = 0, nextEventIn = 240;
+let eventEarned = 0, pendingRush = null;   // what the rush made, offered to double when it ends
 function updateEvents(dt) {
   if (rushEvent) {
     eventLeft -= dt;
-    if (eventLeft <= 0) { toast(`${rushEvent.icon} ${rushEvent.name.replace('!', '')} is over`); rushEvent = null; nextEventIn = (150 + Math.random() * 120) / (1 + 0.25 * perkLv('rushHour')); }
+    if (eventLeft <= 0) {
+      if (eventEarned >= 1) pendingRush = { ev: rushEvent, amount: Math.round(eventEarned), at: time };
+      else toast(`${rushEvent.icon} ${rushEvent.name.replace('!', '')} is over`);
+      rushEvent = null; eventEarned = 0; nextEventIn = (150 + Math.random() * 120) / (1 + 0.25 * perkLv('rushHour'));
+    }
     return;
   }
   if (!state.sec.mon.unlocked) return;   // rushes start once the store has a few sections
@@ -1216,7 +1233,7 @@ function updateEvents(dt) {
   if (nextEventIn <= 0) {
     const opts = EVENTS.filter(e => e.ok());
     rushEvent = opts[Math.floor(Math.random() * opts.length)];
-    eventLeft = rushEvent.dur * (1 + 0.2 * perkLv('rushHour'));
+    eventLeft = rushEvent.dur * (1 + 0.2 * perkLv('rushHour')); eventEarned = 0;
     sfx.unlock(); confetti();
     toast(`${rushEvent.icon} ${rushEvent.name} ${rushEvent.desc}`);
   }
@@ -3141,7 +3158,25 @@ function updateHud(dt) {
   hint.textContent = currentObjective ? currentObjective.text : '';
   hint.classList.toggle('show', !!(currentObjective && currentObjective.text) && !tutActive());   // the tutorial card replaces the hint line
   updateTutorial();
+  checkLogin();
+  checkRushReward();
   checkTips();
+  // 2× Income button, the daily gift button and the ad chips (none during the tutorial)
+  const playing = !tutActive() && state.tut.step >= 0;
+  const bb = $('#boostBtn'), b = state.boost;
+  bb.classList.toggle('hidden', !playing);
+  bb.classList.toggle('on', b.left > 0);
+  const bt = b.left > 0 ? `⚡ 2× · ${fmtClock(b.left)}` : `${state.noAds ? '⚡' : '📺'} 2× Income`;
+  if (bb.textContent !== bt) bb.textContent = bt;
+  document.body.classList.toggle('boost-on', playing);
+  document.body.classList.toggle('event-on', !!rushEvent);
+  $('#giftBtn').classList.toggle('hidden', !playing);
+  $('#giftBtn').classList.toggle('alert', loginReady());
+  updateChips();
+  const bl = $('#boostLeft'), bar = $('#boostBar');
+  if (bl) bl.textContent = b.left > 0 ? fmtClock(b.left) + ' left' : 'Not running';
+  if (bar) bar.style.width = (b.left / BOOST_MAX * 100) + '%';
+  $('#income').classList.toggle('boosted', b.left > 0);
   $('#upgradeBtn').classList.toggle('alert', anyAffordable() || canFranchise());
   updateMissions();
   checkDecor();
@@ -3160,6 +3195,7 @@ function updateRate(dt) {
   rateTimer += dt;
   if (rateTimer >= 1) {
     state.rate = state.rate * 0.95 + (rateBucket / rateTimer) * 0.05;
+    state.rateBase = (state.rateBase || state.rate) * 0.95 + (rateBucket / rateTimer / boostMult()) * 0.05;   // without the 2× boost
     rateBucket = 0; rateTimer = 0;
   }
 }
@@ -3240,6 +3276,7 @@ function showUpgrades() {
   }
   html += franchiseHtml();
   showModal(html, true);
+  $('#modalCard').dataset.panel = 'upgrades';
   updateHud(1);
 }
 function cappedRow(act, icon, title, desc, lv, max, cost) {
@@ -3288,13 +3325,19 @@ function showModal(html, sheet = false) {
   const refreshing = sheet && !$('#modal').classList.contains('hidden') && card.classList.contains('sheet');
   const scroll = refreshing ? card.scrollTop : 0;
   card.innerHTML = withProductArt(html);
+  card.dataset.panel = '';
   card.scrollTop = scroll;
   $('#modalCard').classList.toggle('sheet', sheet);
   $('#modal').classList.toggle('as-sheet', sheet);
   $('#modal').classList.remove('hidden');
   input.x = input.y = 0;
 }
-function closeModal() { $('#modal').classList.add('hidden'); }
+function closeModal() {
+  const card = $('#modalCard'), was = !$('#modal').classList.contains('hidden') && card.dataset.panel;
+  card.dataset.panel = '';
+  $('#modal').classList.add('hidden');
+  if (was === 'upgrades') maybeInterstitial();   // closing Upgrades is a natural break for a full-screen ad
+}
 function showSettings() {
   showModal(`
     <div class="emoji small">⚙️</div><h2>Settings</h2>
@@ -3390,6 +3433,30 @@ function handleAction(el, act, id) {
       if (state.carryLv < MAX_PLAYER_LV && spend(carryCost())) { state.carryLv++; sfx.unlock(); showUpgrades(); }
       break;
     case 'close': closeModal(); break;
+    // ads and the daily calendar
+    case 'boostAdd':
+      if (boostCanAdd()) showRewardedAd(() => { boostToday().watched++; addBoost(BOOST_ADD); sfx.unlock(); toast('⚡ +30 min of 2× Income!'); showBoost(); });
+      break;
+    case 'truckAd':
+      if (truckChipOn()) showRewardedAd(() => { if (truck.phase === 'away') truckTimer = 0; toast('🚚 The truck is on its way!'); });
+      break;
+    case 'jobAd':
+      if (jobChipJob()) showRewardedAd(finishJobNow);
+      break;
+    case 'offlineDouble': {
+      const g = offlineGain; offlineGain = 0; closeModal();
+      if (g > 0) showRewardedAd(() => { bank(g, state.player.x, state.player.y - 40, 'bills'); toast(`🌙 Doubled! +${money$(g)}`); });
+      break;
+    }
+    case 'rushDouble': {
+      const g = rushOffer; rushOffer = 0; closeModal();
+      if (g > 0) showRewardedAd(() => { bank(g, state.player.x, state.player.y - 40, 'bills'); toast(`🎉 Rush doubled! +${money$(g)}`); });
+      break;
+    }
+    case 'loginClaim': claimLogin(false); break;
+    case 'loginDouble': if (loginReady()) showRewardedAd(() => claimLogin(true)); break;
+    case 'adminLogin': state.login.last = ''; state.login.shown = ''; closeModal(); break;
+    case 'adminNoAds': state.noAds = !state.noAds; toast(state.noAds ? '🚫 Remove Ads ON: no ads, free rewards' : '📺 Remove Ads OFF: ads are back'); showAdmin(); break;
     case 'saveName': {
       const v = ($('#nameInput').value || '').trim();
       if (v) state.storeName = v.slice(0, 14);
@@ -3456,6 +3523,8 @@ $('#upgradeBtn').addEventListener('click', showUpgrades);
 $('#settingsBtn').addEventListener('click', showSettings);
 $('#missionsBtn').addEventListener('click', () => { updateMissions(); showMissions(); });
 $('#starBtn').addEventListener('click', () => { showStarShop(); $('#modalCard').scrollTop = 0; });
+$('#boostBtn').addEventListener('click', showBoost);
+$('#giftBtn').addEventListener('click', showLogin);
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && state.tut.step >= 0) closeModal(); });   // the welcome card needs an answer
 
 // ---------- Admin tools (for testing) ----------
@@ -3491,7 +3560,7 @@ let adminEventIdx = 0;
 function adminEvent() {
   const opts = EVENTS.filter(e => e.ok());
   if (!opts.length) { toast('Unlock PC Cases first to start events'); return; }
-  rushEvent = opts[adminEventIdx++ % opts.length]; eventLeft = rushEvent.dur;
+  rushEvent = opts[adminEventIdx++ % opts.length]; eventLeft = rushEvent.dur; eventEarned = 0;
   toast(`${rushEvent.icon} ${rushEvent.name} ${rushEvent.desc}`);
 }
 function showAdmin() {
@@ -3511,7 +3580,172 @@ function showAdmin() {
   html += row('adminEvent', '🎉', 'Start a rush event', rushEvent ? `Running: ${rushEvent.name}` : 'Cycles through the events you have unlocked', 'Start');
   html += row('adminLifetime', '📈', '+$1M lifetime earnings', `For testing Franchise. Claimable now: ${claimableStars()} ⭐`, 'Add');
   html += row('adminMissions', '📋', 'Finish daily missions', 'Fills today\'s 3 missions so you can claim them', 'Finish');
+  html += row('adminNoAds', '🚫', 'Remove Ads (pretend bought)', 'Tests the $3.99 purchase: no full-screen ads, and every 📺 reward is free', state.noAds ? 'ON' : 'OFF', state.noAds);
+  html += row('adminLogin', '🎁', 'Next daily reward', 'Makes the next calendar day claimable now', 'Ready');
   showModal(html, true);
+}
+
+// ---------- Ads ----------
+// Rewarded ads: the player chooses to watch one for a reward. Full-screen ads: only at natural breaks, rarely.
+// Remove Ads (state.noAds, the $3.99 purchase) turns full-screen ads off and makes every rewarded bonus free.
+// In the web version a 3-second stand-in plays instead of a real ad; AdMob replaces fakeAd() in the Capacitor app.
+const INTER_GAP = 240, INTER_AFTER_REWARD = 180, INTER_GRACE = 600;   // seconds
+let adPlaying = false, lastInterAt = performance.now(), lastRewardedAt = -1e9, offlineGain = 0;
+function adLabel(text) { return `<span>${state.noAds ? '' : '<i class="ad-tag">📺 AD</i>'}${text}</span>`; }
+function fakeAd(rewarded, done) {
+  adPlaying = true; input.x = input.y = 0; joy.active = false;
+  const cov = $('#adCover'), btn = $('#adClose');
+  $('#adTitle').textContent = rewarded ? 'Watching an ad…' : 'Ad break';
+  cov.classList.remove('hidden');
+  let n = 3;
+  const ready = () => !btn.classList.contains('disabled');
+  const tick = () => {
+    if (n > 0) { btn.textContent = rewarded ? `Reward in ${n}…` : `Close in ${n}…`; n--; later(1000, tick); return; }
+    btn.classList.remove('disabled'); btn.textContent = rewarded ? 'Get my reward ✓' : 'Close ✕';
+  };
+  btn.classList.add('disabled'); tick();
+  btn.onclick = () => {
+    if (!ready()) return;
+    btn.onclick = null; cov.classList.add('hidden'); adPlaying = false; last = performance.now();
+    done();
+  };
+}
+function showRewardedAd(onReward) {
+  if (adPlaying) return;
+  if (state.noAds) { onReward(); return; }
+  fakeAd(true, () => { lastRewardedAt = performance.now(); onReward(); save(); });
+}
+// Never in the tutorial or the first 10 minutes of play, at most one every 4 minutes, none soon after a rewarded ad
+function maybeInterstitial() {
+  if (state.noAds || adPlaying || tutActive() || state.tut.step < 0 || state.playTime < INTER_GRACE) return;
+  const now = performance.now();
+  if (now - lastInterAt < INTER_GAP * 1000 || now - lastRewardedAt < INTER_AFTER_REWARD * 1000) return;
+  lastInterAt = now;
+  fakeAd(false, () => {});
+}
+
+// ---------- 2× Income boost ----------
+// Each ad adds 30 minutes, stacking up to 4 hours, 8 ads a day. The timer only runs while you play.
+const BOOST_ADD = 30 * 60, BOOST_MAX = 4 * 3600, BOOST_PER_DAY = 8;
+function boostMult() { return state.boost.left > 0 ? 2 : 1; }
+function baseRate() { return state.rateBase || state.rate; }
+function boostToday() { const b = state.boost; if (b.day !== todayKey()) { b.day = todayKey(); b.watched = 0; } return b; }
+function boostCanAdd() { const b = boostToday(); return b.watched < BOOST_PER_DAY && b.left < BOOST_MAX - 60; }
+function addBoost(sec) { state.boost.left = Math.min(BOOST_MAX, state.boost.left + sec); }
+function fmtClock(s) {
+  s = Math.max(0, Math.ceil(s));
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, p = n => String(n).padStart(2, '0');
+  return h ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`;
+}
+function tickBoost(dt) {
+  if (state.boost.left <= 0) return;
+  state.boost.left -= dt;
+  if (state.boost.left <= 0) { state.boost.left = 0; toast('⚡ 2× Income has ended'); }
+}
+function showBoost() {
+  const b = boostToday(), can = boostCanAdd();
+  const sub = b.watched >= BOOST_PER_DAY ? "That's all for today. Come back tomorrow!"
+    : b.left >= BOOST_MAX - 60 ? 'Your boost is full (4 hours max)' : `${b.watched} of ${BOOST_PER_DAY} used today`;
+  showModal(`<div class="sheet-head"><h2>⚡ 2× Income</h2><button class="icon-btn small" data-act="close" aria-label="Close">✕</button></div>
+    <p class="sheet-p">Everything you earn is doubled while the timer runs. It only counts down while you play.</p>
+    <div class="boost-row"><b id="boostLeft">${b.left > 0 ? fmtClock(b.left) + ' left' : 'Not running'}</b><span>max 4:00:00</span></div>
+    <div class="meter big"><i id="boostBar" style="width:${b.left / BOOST_MAX * 100}%"></i></div>
+    <button class="btn ${can ? 'green' : 'disabled'}" data-act="boostAdd">${adLabel(state.noAds ? 'Add +30 min' : 'Watch for +30 min')}<small>${sub}</small></button>
+    ${state.noAds ? '<div class="ad-note">🚫 You own Remove Ads, so boosts are free.</div>' : ''}`, true);
+}
+
+// ---------- Ad chips: instant truck and finish this job ----------
+function truckChipOn() {
+  return truck.phase === 'away' && truckTimer > 5 && unlockedParts().some(s => state.crates[s.id] <= 0);
+}
+function jobChipJob() {
+  if (!state.sec.svc.unlocked) return null;
+  const c = currentJobCustomer();
+  return c && c.job && c.job.type !== 'repair' && dist(state.player, SEC.svc.workPad) < 220 ? c.job : null;
+}
+let chipsKey = '';
+function updateChips() {
+  const show = !tutActive() && state.tut.step >= 0 && !adPlaying;
+  const job = show && jobChipJob(), tr = show && truckChipOn();
+  const tag = state.noAds ? '' : '📺 ';
+  const html = (tr ? `<button class="ad-chip" data-act="truckAd">🚚 Stockroom empty <b>${tag}Truck now</b></button>` : '')
+    + (job ? `<button class="ad-chip" data-act="jobAd">${JOBS[job.type].icon} ${JOBS[job.type].name} <b>${tag}Finish now</b></button>` : '');
+  if (html !== chipsKey) { $('#adChips').innerHTML = html; chipsKey = html; }
+}
+function finishJobNow() {
+  const c = currentJobCustomer();
+  if (!c || !c.job) return;
+  c.job.got = [...c.job.parts];
+  completeJob(c, c.job, true);
+}
+
+// ---------- Rush event: double what it made ----------
+function checkRushReward() {
+  if (!pendingRush || adPlaying || !$('#modal').classList.contains('hidden')) return;
+  const r = pendingRush;
+  pendingRush = null;
+  if (time - r.at > 90) return;   // the player was busy in a menu for a long while: skip it
+  rushOffer = r.amount;
+  showModal(`<div class="emoji">${r.ev.icon}</div><h2>${r.ev.name.replace('!', '')} is over!</h2>
+    <p>Your store made this much during the rush:</p><div class="big-cash">+${money$(r.amount)}</div>
+    <button class="btn green" data-act="rushDouble">${adLabel('Double it!')}<small>+${money$(r.amount)} more</small></button>
+    <button class="btn disabled" data-act="close">No thanks</button>`);
+}
+let rushOffer = 0;
+
+// ---------- Daily login calendar ----------
+// Rewards for days 1-7; cash is minutes of your $/min, and each new week is 25% bigger (up to double).
+// A missed day doesn't restart the week. Kept through Franchise.
+const LOGIN_DAYS = [
+  { icon: '💵', cash: 10 }, { icon: '⚡', boost: 15 }, { icon: '💵', cash: 20 }, { icon: '🚚', truck: true },
+  { icon: '⚡', boost: 30 }, { icon: '💰', cash: 50 }, { icon: '⭐', star: 1, cash: 75 },
+];
+function loginReady() { return !tutActive() && state.tut.step >= 0 && state.login.last !== todayKey(); }
+function loginCash(d) { return d.cash ? niceRound(Math.max(0.5, baseRate()) * 60 * d.cash * (1 + 0.25 * Math.min(4, state.login.week))) : 0; }
+function loginText(d, m = 1) {
+  if (d.star) return `${d.star} Star + ${money$(loginCash(d) * m)}`;
+  if (d.cash) return money$(loginCash(d) * m);
+  if (d.boost) return `2× for ${d.boost * m} min`;
+  return 'Free truck';
+}
+function checkLogin() {
+  if (!loginReady() || state.login.shown === todayKey() || adPlaying || !$('#modal').classList.contains('hidden')) return;
+  state.login.shown = todayKey();
+  showLogin();
+}
+function showLogin() {
+  const L = state.login, ready = loginReady();
+  const days = LOGIN_DAYS.map((d, i) => {
+    const cls = i < L.day ? 'got' : i === L.day ? (ready ? 'now' : 'next') : '';
+    const short = d.star ? `⭐ + ${money$(loginCash(d))}` : d.cash ? money$(loginCash(d)) : d.boost ? `2× ${d.boost}m` : 'Free truck';
+    return `<div class="day ${cls}${i === 6 ? ' d7' : ''}">Day ${i + 1}<i>${d.icon}</i><b>${short}</b></div>`;
+  }).join('');
+  const d = LOGIN_DAYS[L.day];
+  const midnight = new Date(); midnight.setHours(24, 0, 0, 0);
+  const btns = ready
+    ? `<button class="btn green" data-act="loginClaim">Claim ${loginText(d)}</button>`
+      + (d.truck ? '' : `<button class="btn" data-act="loginDouble">${adLabel('Claim double')}<small>${loginText(d, 2)}</small></button>`)
+    : `<button class="btn disabled" data-act="close">Come back tomorrow for Day ${L.day + 1}!<small>in ${fmtTime((midnight - Date.now()) / 1000)}</small></button>`;
+  showModal(`<div class="emoji small">🎁</div><h2>Daily reward</h2>
+    <p>Come back each day for a bigger prize!${L.week ? ` <b>Week ${L.week + 1}</b>` : ''}</p>
+    <div class="days">${days}</div>${btns}`);
+}
+function claimLogin(double) {
+  if (!loginReady()) return;
+  const L = state.login, n = L.day, d = LOGIN_DAYS[n], m = double ? 2 : 1;
+  const what = loginText(d, d.truck ? 1 : m), cash = loginCash(d) * m;
+  L.last = L.shown = todayKey();
+  L.day++;
+  if (L.day >= LOGIN_DAYS.length) { L.day = 0; L.week++; }
+  closeModal();
+  const p = state.player;
+  if (cash) bank(cash, p.x, p.y - 40, 'bills');
+  if (d.boost) addBoost(d.boost * 60 * m);
+  if (d.truck && truck.phase === 'away') truckTimer = 0;
+  if (d.star) { state.stars += d.star; confetti(); }
+  sfx.unlock();
+  toast(`🎁 Day ${n + 1} claimed: ${what}`);
+  save();
 }
 
 // ---------- Offline earnings ----------
@@ -3519,15 +3753,17 @@ function applyOffline() {
   const away = Math.min(NIGHT_SHIFT[perkLv('nightShift')].hours * 3600, (Date.now() - (state.lastSeen || Date.now())) / 1000);
   state.lastSeen = Date.now();
   if (away < 30 || !state.staff.cashier || !state.staff.stocker) return;
-  const earned = state.rate * away * NIGHT_SHIFT[perkLv('nightShift')].rate;
+  const earned = Math.round(baseRate() * away * NIGHT_SHIFT[perkLv('nightShift')].rate);
   if (earned < 1) return;
   earn(earned);
+  offlineGain = earned;   // already in your pocket; the ad adds the same again
   showModal(`
     <div class="emoji">🌙</div>
     <h2>Welcome back!</h2>
     <p>Your staff kept the store open for ${fmtTime(away)}.</p>
-    <div style="font-size:30px;font-weight:700;color:var(--green-dark)">+${money$(earned)}</div>
-    <button class="btn green" data-act="close">Collect</button>`);
+    <div class="big-cash">+${money$(earned)}</div>
+    <button class="btn green" data-act="offlineDouble">${adLabel('Double it!')}<small>Collect ${money$(earned * 2)}</small></button>
+    <button class="btn disabled" data-act="close">Collect ${money$(earned)}</button>`);
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) save();
@@ -3540,13 +3776,14 @@ let last = performance.now(), saveTimer = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  const steps = adminSpeed();
+  const steps = adPlaying ? 0 : adminSpeed();   // the game pauses while an ad plays
   for (let i = 0; i < steps; i++) {
     time += dt;
     update(dt, i === 0);   // you always move at normal speed
     updateRate(dt);
     adminTick();
   }
+  if (!adPlaying) { tickBoost(dt); state.playTime += dt; }
   updateHud(dt);
   render();
   saveTimer += dt;
