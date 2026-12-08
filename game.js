@@ -3950,25 +3950,51 @@ function applyOffline() {
     <button class="btn green" data-act="offlineDouble">${adLabel('Double it!')}<small>Collect ${money$(earned * 2)}</small></button>
     <button class="btn disabled" data-act="close">Collect ${money$(earned)}</button>`);
 }
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) save();
-  else { applyOffline(); last = performance.now(); }
-});
+// ---------- Pausing: in the background, and while the phone is sideways ----------
+// The game plays in portrait only. Sideways on a phone, a "turn your phone" cover shows and the game pauses;
+// the Capacitor app also locks portrait natively (Info.plist). In the background the game saves, stops
+// the joystick (a drag cut off by the Home swipe never gets its pointerup) and silences sound.
+const SIDEWAYS = matchMedia('(orientation: landscape) and (max-height: 500px)');
+let appHidden = document.hidden;
+const sideways = () => SIDEWAYS.matches;
+const gamePaused = () => adPlaying || appHidden || sideways();
+function stopInput() { joy.active = false; input.x = input.y = 0; }
+function setHidden(hidden) {
+  if (hidden === appHidden) return;
+  appHidden = hidden;
+  if (hidden) {
+    stopInput(); save();
+    if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {});
+  } else {
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    applyOffline(); last = performance.now();
+  }
+}
+document.addEventListener('visibilitychange', () => setHidden(document.hidden));
 window.addEventListener('pagehide', save);
+const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+if (capApp) capApp.addListener('appStateChange', s => setHidden(!s.isActive));
+function updateSideways() {
+  $('#rotateCover').classList.toggle('hidden', !sideways());
+  if (sideways()) stopInput();
+}
+SIDEWAYS.addEventListener('change', updateSideways);
+updateSideways();
 
 // ---------- Loop ----------
 let last = performance.now(), saveTimer = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  const steps = adPlaying ? 0 : adminSpeed();   // the game pauses while an ad plays
+  const paused = gamePaused();
+  const steps = paused ? 0 : adminSpeed();   // the game pauses while an ad plays, in the background and sideways
   for (let i = 0; i < steps; i++) {
     time += dt;
     update(dt, i === 0);   // you always move at normal speed
     updateRate(dt);
     adminTick();
   }
-  if (!adPlaying) { tickBoost(dt); state.playTime += dt; }
+  if (!paused) { tickBoost(dt); state.playTime += dt; }
   updateHud(dt);
   render();
   saveTimer += dt;

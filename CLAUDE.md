@@ -62,6 +62,10 @@ Monetization decided by the owner: rewarded ads plus occasional full-screen ads 
   - Then `updateRate()` (the $/min average) and `adminTick()`.
   - Then `updateHud()`, which runs about 4 times a second and also handles hints, missions, red dots and the event banner.
   - Then `render()`.
+- **Pausing.**
+  - The game stops (`gamePaused()`: no `update`, boost or play time) while an ad plays, while the app is in the background (`appHidden`, from `visibilitychange` and, in the Capacitor app, the App plugin's `appStateChange`), and while a phone is sideways (`SIDEWAYS` media query).
+  - Going to the background saves, releases the joystick (`stopInput`) and suspends sound; coming back resumes sound and runs `applyOffline()`.
+  - Portrait only: the manifest asks for portrait, and sideways on a phone a "Turn your phone upright" cover (`#rotateCover`) shows. In the Capacitor app, also limit Info.plist's supported orientations to portrait.
 - **World coordinates.**
   - The store is 1000×1020 world units (`W_FULL`, `H`), but only 600 wide until it's expanded (`worldW()`).
   - The delivery road sits above y = 0, and the camera's view always reaches it, behind the see-through top bar.
@@ -120,7 +124,7 @@ The owner noted these as possible future features. Don't build them without the 
 - **Font:** Fredoka is bundled in `fonts/` (Latin and Latin Extended subsets, `woff2`) under the SIL Open Font License; keep `fonts/OFL.txt` with it. The game loads no outside files.
 
 - **Preview link:** a single HTML file built by `python3 tools/build-preview.py OUTPUT.html [--title NAME]` from `index.html`. `style.css` and `game.js` are copied into the page, the bundled font files in `fonts/` are embedded in the CSS as `data:` URLs (the font preload link is dropped), and the service-worker registration at the end of `game.js` is removed. Previews and the main link each keep their own save.
-- **Service worker:** `sw.js` serves cached files and refreshes them in the background. Change its cache name (currently `pc-tycoon-v25`) when shipping changed files, so the installed app picks them up.
+- **Service worker:** `sw.js` serves cached files and refreshes them in the background. Change its cache name (currently `pc-tycoon-v26`) when shipping changed files, so the installed app picks them up.
 
 ## Where things are
 
