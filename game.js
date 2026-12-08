@@ -150,6 +150,8 @@ function freshState(keep = {}) {
     login: keep.login || { day: 0, week: 0, last: '', shown: '' },
     boost: keep.boost || { left: 0, day: '', watched: 0 },
     noAds: !!keep.noAds, playTime: keep.playTime || 0,
+    // VIP shoppers: seconds of play until the next one, VIPs served, and perfect visits (everything on their list)
+    vipIn: keep.vipIn || 900, vipServed: keep.vipServed || 0, vipPerfect: keep.vipPerfect || 0,
     storeName: keep.storeName || 'Byte Depot',
     sound: keep.sound !== undefined ? keep.sound : true,
     haptics: keep.haptics !== undefined ? keep.haptics : true,
@@ -797,6 +799,128 @@ function spawnCustomer() {
   c.wants = c.stops.map(st => st.id);
   customers.push(c);
 }
+// ---------- VIP shoppers ----------
+// Every 15 minutes of play (less with the VIP Lounge perk), once Monitors are open, a VIP walks in, never
+// during a rush or the tutorial, one at a time. They want 4-6 items, leaning toward the priciest sections,
+// wait up to 45 s at an empty shelf, pay 3× prices and tip 50% more if they got everything.
+// Their look changes with each store tier.
+const VIP_EVERY = [900, 720, 600, 480], VIP_PATIENCE = 45, VIP_PRICE = 3, VIP_TIP = 0.5;
+const VIP_LOOKS = [
+  { name: 'Big Spender' },
+  { name: 'Tech Reviewer', hand: '🎥' },
+  { name: 'Pro Gamer', phones: true },
+  { name: 'Tech Mogul', hat: '🎩' },
+  { name: 'Gamer Streamer', phones: true, hand: '📱' },
+];
+let vipBannerUntil = 0, vipBannerHtml = '';
+function currentVip() { return customers.find(c => c.vip && c.state !== 'leave'); }
+function updateVip(dt) {
+  if (tutActive() || state.tut.step < 0 || !state.sec.mon.unlocked) return;
+  state.vipIn = Math.min(state.vipIn, VIP_EVERY[perkLv('vipLounge')]) - dt;
+  if (state.vipIn > 0 || rushEvent || customers.some(c => c.vip)) return;
+  spawnVip();
+}
+function spawnVip() {
+  state.vipIn = VIP_EVERY[perkLv('vipLounge')];
+  const parts = unlockedParts().sort((a, b) => price(b.id) - price(a.id));
+  const weight = parts.map((_, k) => Math.max(1, 3 - k)), total = weight.reduce((a, b) => a + b, 0);
+  const picks = [];
+  for (let n = 4 + Math.floor(Math.random() * 3); picks.length < n;) {
+    let r = Math.random() * total, k = 0;
+    while (r >= weight[k]) { r -= weight[k]; k++; }
+    picks.push(parts[k].id);
+  }
+  const x = ENTRANCE.x + ENTRANCE.w / 2;
+  const look = VIP_LOOKS[Math.min(state.franchises, VIP_LOOKS.length - 1)];
+  const c = {
+    x, y: H + 10, path: [{ x, y: 960 }], speed: 95, pauseT: 0,
+    shirt: '#ffc83d', skin: SKINS[Math.floor(Math.random() * SKINS.length)], hair: HAIR[Math.floor(Math.random() * HAIR.length)],
+    pants: '#2b2350', style: look.hat ? 0 : Math.floor(Math.random() * 4),
+    wants: [], stops: picks.map(makeStop).sort((a, b) => a.s - b.s), cart: [], idx: 0, going: -1, phase: 'walk',
+    timer: 0, patience: VIP_PATIENCE, state: 'shop', scanned: 0, mood: null, face: 1,
+    vip: true, vipMissed: false, look, arrivedAt: time,
+  };
+  c.wants = c.stops.map(st => st.id);
+  customers.push(c);
+  vipBannerUntil = time + 6;
+  vipBannerHtml = `<b>⭐ A VIP is here: ${look.name}!</b>Wants ${c.wants.map(id => SEC[id].icon).join('')} · pays 3× · keep them stocked`;
+  sfx.fanfare(); buzz('success');
+}
+// At checkout (the sale itself is worked out in updateRegister)
+function vipPaid(tip, at) {
+  state.vipServed++;
+  if (tip) {
+    state.vipPerfect++;
+    fx.push({ type: 'text', text: `⭐ VIP TIP +${money$(tip)}`, x: at.x, y: at.y - 110, t: 0, life: 2, big: true });
+    sfx.fanfare(); confetti();
+  } else toast('⭐ The VIP paid, but missed some items. No tip this time');
+}
+// The arrow helps you look after a VIP: first it points at them, then at whatever they're waiting for
+function vipNeedsYou() { const v = currentVip(); return !!(v && v.state === 'shop' && (time - v.arrivedAt < 5 || v.waiting)); }
+function vipObjective() {
+  const v = currentVip();
+  if (!v || v.state !== 'shop') return null;
+  if (time - v.arrivedAt < 5) return { pt: v, text: '⭐ A VIP shopper is here! Keep their items in stock' };
+  const need = v.waiting && v.wants[v.idx];
+  if (!need) return null;
+  const s = SEC[need];
+  if (state.carry.includes(need)) return { pt: s.stockSpot, text: `The VIP is waiting! Put the ${s.items} on the shelf` };
+  if (state.crates[need] > 0) return { pt: s.crate, text: `The VIP is waiting for ${s.items}: grab some from the stockroom` };
+  return { pt: { x: DOCK_X, y: 60 }, text: `The VIP wants ${s.items}, but the stockroom is out. ${truckStatus()}` };
+}
+// Look A: a gold glow and a ring pulsing from their feet, and small stars shooting out all around them
+function drawVipGlow(o) {
+  const x = o.x, y = o.y, pulse = 0.5 + 0.5 * Math.sin(time * Math.PI);
+  const g = ctx.createRadialGradient(x, y, 2, x, y, 32);
+  g.addColorStop(0, `rgba(255,214,80,${0.5 + 0.2 * pulse})`); g.addColorStop(1, 'rgba(255,214,80,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, 32, 12, 0, 0, Math.PI * 2); ctx.fill();
+  if (reducedMotion) return;
+  const k = (time / 2) % 1;
+  ctx.beginPath(); ctx.ellipse(x, y, 16 + k * 30, 6 + k * 11, 0, 0, Math.PI * 2);
+  ctx.lineWidth = 2.5; ctx.strokeStyle = `rgba(255,200,61,${1 - k})`; ctx.stroke();
+}
+function vipStar(cx, cy, r, rot, fill, a) {
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(cx, cy); ctx.rotate(rot); ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const rad = i % 2 ? r * 0.45 : r, an = -Math.PI / 2 + i * Math.PI / 5; ctx.lineTo(Math.cos(an) * rad, Math.sin(an) * rad); }
+  ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(122,75,0,.7)'; ctx.stroke(); ctx.restore();
+}
+function drawVipFront(o, hy, ex) {
+  const x = o.x, y = o.y, look = o.look || VIP_LOOKS[0];
+  // sunglasses
+  ctx.fillStyle = '#1d1640';
+  rr(x - 7.5 + ex, hy - 2, 6.5, 4, 1.5); ctx.fill(); rr(x + 1 + ex, hy - 2, 6.5, 4, 1.5); ctx.fill();
+  ctx.fillRect(x - 1.5 + ex, hy - 1, 3, 1.4);
+  if (look.phones) {   // headphones
+    ctx.strokeStyle = '#2b2350'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, hy - 1, 12.5, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+    ctx.fillStyle = '#ff4fd8'; rr(x - 15, hy - 3, 5, 9, 2); ctx.fill(); rr(x + 10, hy - 3, 5, 9, 2); ctx.fill();
+  }
+  if (look.hat) drawEmoji(look.hat, x, hy - 14, 18);
+  if (look.hand) drawEmoji(look.hand, x - 15, y - 16, 13);
+  for (let i = 0; i < 10; i++) {   // small stars shooting out all around
+    const k = reducedMotion ? i / 10 : (time / 2 + i / 10) % 1, an = i * 2.399, d = 14 + k * 44;
+    vipStar(x + Math.cos(an) * d, y - 26 + Math.sin(an) * d * 0.8, 2 + (1 - k) * 3, an + k * 3, i % 3 ? '#ffd64a' : '#fff3b0', Math.min(1, (1 - k) * 1.6));
+  }
+  outlinedText('VIP', x, y + 14, 10, '#ffd64a', '#6b4200');
+}
+// The VIP's shopping list: what's left, each item green when the shelf has it, red ! when it's out
+function drawVipList(c) {
+  const items = c.wants.slice(c.idx);
+  if (!items.length) return;
+  const w = items.length * 24 + 12, top = c.y - 100, x = Math.max(w / 2 + 4, Math.min(worldW() - w / 2 - 4, c.x));
+  rr(x - w / 2, top, w, 34, 10); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffc83d'; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(c.x - 6, top + 34); ctx.lineTo(c.x, top + 42); ctx.lineTo(c.x + 6, top + 34); ctx.closePath(); ctx.fillStyle = '#fff'; ctx.fill();
+  const seen = {};
+  items.forEach((id, i) => {
+    const ix = x - w / 2 + 18 + i * 24;
+    seen[id] = (seen[id] || 0) + 1;
+    const ok = state.sec[id].stock >= seen[id];
+    drawEmoji(SEC[id].icon, ix, top + 15, 16);
+    ctx.beginPath(); ctx.arc(ix + 7, top + 26, 5.5, 0, Math.PI * 2); ctx.fillStyle = ok ? '#2ecc71' : '#ff5a5f'; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+    text(ok ? '✓' : '!', ix + 7, top + 29.5, 8, '#fff');
+  });
+}
+
 function leave(c, mood) {
   const wasQueued = c.state === 'queue';
   c.state = 'leave';
@@ -830,11 +954,14 @@ function updateCustomer(c, dt) {
       if (c.timer < 0.6) return;
       const st = state.sec[stop.id];
       let done = false;
-      if (st.stock > 0) { st.stock--; c.cart.push(stop.id); done = true; c.waiting = false; }
+      if (st.stock > 0) { st.stock--; c.cart.push(stop.id); done = true; c.waiting = false; if (c.vip) c.patience = VIP_PATIENCE; }
       else {
         c.waiting = true;
         c.patience -= dt;
-        if (c.patience <= 0) { done = true; c.patience = 10; c.waiting = false; }
+        if (c.patience <= 0) {
+          done = true; c.waiting = false; c.patience = c.vip ? VIP_PATIENCE : 10;
+          if (c.vip) { c.vipMissed = true; toast(`⭐ The VIP gave up on the ${SEC[stop.id].item}. No tip this time`); }
+        }
       }
       if (done) { c.idx++; c.phase = 'walk'; }
       return;
@@ -885,7 +1012,10 @@ function updateRegister(dt) {
     sfx.scan();
     if (front.scanned >= front.cart.length) {
       const lucky = Math.random() < 0.03 * perkLv('luckyCustomers');
-      const total = Math.round(front.cart.reduce((sum, id) => sum + price(id), 0) * eventPriceMult() * boostMult() * (lucky ? 2 : 1));
+      const sale = Math.round(front.cart.reduce((sum, id) => sum + price(id), 0) * eventPriceMult() * boostMult() * (front.vip ? VIP_PRICE : 1) * (lucky ? 2 : 1));
+      const tip = front.vip && !front.vipMissed ? Math.round(sale * VIP_TIP) : 0;   // a VIP who got everything tips
+      const total = sale + tip;
+      if (front.vip) vipPaid(tip, REG[l]);
       if (lucky) fx.push({ type: 'text', text: '🍀 LUCKY x2', x: REG[l].x, y: REG[l].y - 70, t: 0, life: 1.3, big: true });
       // Cash goes on the counter; if you're the one at the register it goes straight in your pocket
       if (dist(state.player, REG[l]) < REG_RADIUS) earn(total, REG[l].x, REG[l].y - 40, 'bills');
@@ -1031,6 +1161,7 @@ const STAR_PERKS = [
   { id: 'quickHands', icon: '👟', name: 'Quick Hands', costs: [1, 2, 3, 5, 8], desc: l => `You walk +${8 * l}% faster and handle boxes +${15 * l}% faster` },
   { id: 'rushHour', icon: '🎉', name: 'Rush Hour', costs: [3, 5, 8], desc: l => `Rush events +${25 * l}% more often, +${20 * l}% longer` },
   { id: 'luckyCustomers', icon: '🍀', name: 'Lucky Customers', costs: [2, 3, 5, 8, 12], desc: l => `${3 * l}% of sales pay double` },
+  { id: 'vipLounge', icon: '🥂', name: 'VIP Lounge', costs: [3, 5, 8], desc: l => `A VIP shopper about every ${VIP_EVERY[l] / 60} minutes` },
   { id: 'nightShift', icon: '🌙', name: 'Night Shift', costs: [2, 4, 7], desc: l => `Offline: ${Math.round(NIGHT_SHIFT[l].rate * 100)}% earnings for up to ${NIGHT_SHIFT[l].hours}h` },
 ];
 const STAR_PERK = Object.fromEntries(STAR_PERKS.map(p => [p.id, p]));
@@ -1077,6 +1208,7 @@ function doFranchise() {
     franchises: state.franchises + 1, achDone: state.achDone, achClaimed: state.achClaimed, daily: state.daily,
     starPerks: state.starPerks, tut: state.tut, tipsSeen: state.tipsSeen,
     login: state.login, boost: state.boost, noAds: state.noAds, playTime: state.playTime,
+    vipIn: state.vipIn, vipServed: state.vipServed, vipPerfect: state.vipPerfect,
     admin: { ...state.admin, savedMoney: 0 },
   };
   state = freshState(keep);
@@ -1146,6 +1278,7 @@ const ACHIEVEMENTS = [
   { id: 'shelf25', icon: '🏷️', name: 'Shelf Master', desc: 'Get a section to Lv 25', goal: 25, value: () => Math.max(...SECTIONS.map(s => state.sec[s.id].level)) },
   { id: 'earn100m', icon: '🏦', name: 'Mogul', desc: 'Earn $100M in total', goal: 1e8, value: () => state.lifetime },
   { id: 'franchise3', icon: '🌟', name: 'Store Chain', desc: 'Open 3 new stores', goal: 3, value: () => state.franchises },
+  { id: 'vip10', icon: '🤩', name: 'Red Carpet', desc: 'Give 10 VIPs everything on their list', goal: 10, value: () => state.vipPerfect },
 ];
 // Store goals: cash rewards for finishing up a store; they reset with each Franchise and pay more in later stores
 const allSecLv = n => SECTIONS.every(s => state.sec[s.id].unlocked && state.sec[s.id].level >= n);
@@ -1230,7 +1363,7 @@ function updateEvents(dt) {
   }
   if (!state.sec.mon.unlocked) return;   // rushes start once the store has a few sections
   nextEventIn -= dt;
-  if (nextEventIn <= 0) {
+  if (nextEventIn <= 0 && !currentVip()) {
     const opts = EVENTS.filter(e => e.ok());
     rushEvent = opts[Math.floor(Math.random() * opts.length)];
     eventLeft = rushEvent.dur * (1 + 0.2 * perkLv('rushHour')); eventEarned = 0;
@@ -1525,6 +1658,7 @@ function update(dt, movePlayer = true) {
   updateTruck(dt);
   updateDoors(dt);
   updateEvents(dt);
+  updateVip(dt);
 
   spawnTimer -= dt;
   const maxShoppers = Math.min((rushEvent ? 16 : 10) + storeLv('ads'), 2 + unlockedParts().length * 2 + (rushEvent ? 6 : 0) + storeLv('ads'));
@@ -1739,7 +1873,7 @@ function warmEmoji() {
   const icons = [...SECTIONS.map(s => s.icon), ...Object.values(STAFF).map(s => s.icon), ...Object.values(JOBS).map(j => j.icon)];
   const sets = [
     [16, ['😄', '😠', '💳', '🛠️', '🖥️', ...icons]], [18, ['🧱', '☕', '🧰', '🔧', ...icons]], [13, icons], [24, ['🔒', ...icons]],
-    [14, ['🛍️', '🪙', '☕']], [12, ['✨', '🍕']], [11, ['🥤']], [22, ['🧰']],
+    [14, ['🛍️', '🪙', '☕']], [13, ['🎥', '📱']], [18, ['🎩']], [12, ['✨', '🍕']], [11, ['🥤']], [22, ['🧰']],
   ];
   for (const [size, list] of sets) for (const ch of list) if (!PRODUCT_ART[ch]) emojiSprite(ch, size, false);
 }
@@ -2774,6 +2908,7 @@ function drawPerson(o, kind) {
   const pants = kind === 'cust' ? (o.pants || '#2b2350') : '#2b2350';
   const skin = o.skin || '#f5d0a9';
   const hair = o.hair || '#2b1d0e';
+  if (o.vip) drawVipGlow(o);
   // soft shadow
   const sg = ctx.createRadialGradient(x, y + 2, 2, x, y + 2, 17);
   sg.addColorStop(0, 'rgba(20,10,50,.34)'); sg.addColorStop(1, 'rgba(20,10,50,0)');
@@ -2852,9 +2987,11 @@ function drawPerson(o, kind) {
   if (o.carryPC) drawEmoji('🖥️', x + 14, y - 20, 16);
   if (kind === 'cust' && o.cart.length && o.state !== 'shop') drawEmoji('🛍️', x + 15, y - 14 + bob, 14);
   if (kind === 'player') outlinedText('YOU', x, y + 14, 10, '#fff', '#3a86ff');
+  if (o.vip) drawVipFront(o, hy, ex);
 }
 
 function drawBubble(c) {
+  if (c.vip && c.state === 'shop' && !(c.mood && c.moodT < 1.5)) { drawVipList(c); return; }
   let icon = null, red = false;
   if (c.mood && c.moodT < 1.5) icon = c.mood === 'happy' ? '😄' : '😠';
   else if (c.state === 'shop' && c.idx < c.wants.length) { icon = SEC[c.wants[c.idx]].icon; red = c.waiting; }
@@ -3026,6 +3163,10 @@ const TIPS = [
     ['📋', 'Claim it in Missions. Achievements and goals are listed there.'],
     ['⭐', 'Stars add 5% to all your prices, forever.'],
     ['🛍️', 'Spend them on perks in the Star Shop (the ⭐ button).']] },
+  { id: 'vip', when: () => customers.some(c => c.vip), emoji: '⭐', title: 'A VIP shopper is here!', lines: [
+    ['🌟', 'Every so often a VIP shops in your store. Look for the stars!'],
+    ['✅', 'Their bubble lists what they want: green means in stock, a red ! means it\'s out.'],
+    ['💰', 'They pay 3× prices, plus a 50% tip if they get everything on their list.']] },
   { id: 'franchise', when: () => allSectionsOpen(), emoji: '🏬', title: 'Every section is open!', lines: [
     ['💰', 'Your next goal: Franchise into a bigger store (in Upgrades).'],
     ['⭐', 'You start over in a fancier store and keep your Stars.'],
@@ -3047,6 +3188,8 @@ function checkTips() {
 function objective() {
   const ts = tutActive() && TUT_STEPS[state.tut.step];
   if (ts && ts.target) return { pt: ts.target(), text: '' };
+  const vo = vipObjective();
+  if (vo) return vo;
   const p = state.player;
   const atReg = dist(p, REG[0]) < REG_RADIUS || dist(p, REG[1]) < REG_RADIUS;
   const carried = state.carry[0];
@@ -3156,7 +3299,7 @@ function updateHud(dt) {
   hudTimer = 0;
   $('#incomeVal').textContent = money$(state.rate * 60);
   $('#storeName').textContent = (adminActive() ? `🛠️ ADMIN${adminSpeed() > 1 ? ' ' + adminSpeed() + 'x' : ''} · ` : '') + state.storeName;
-  currentObjective = tutActive() || state.lifetime < 4000 || (queues[0].length && !state.staff.cashier) || state.carry.some(id => !boxUsable(id)) ? objective() : null;
+  currentObjective = tutActive() || state.lifetime < 4000 || vipNeedsYou() || (queues[0].length && !state.staff.cashier) || state.carry.some(id => !boxUsable(id)) ? objective() : null;
   const hint = $('#hint');
   hint.textContent = currentObjective ? currentObjective.text : '';
   hint.classList.toggle('show', !!(currentObjective && currentObjective.text) && !tutActive());   // the tutorial card replaces the hint line
@@ -3172,7 +3315,8 @@ function updateHud(dt) {
   const bt = b.left > 0 ? `⚡ 2× · ${fmtClock(b.left)}` : `${state.noAds ? '⚡' : '📺'} 2× Income`;
   if (bb.textContent !== bt) bb.textContent = bt;
   document.body.classList.toggle('boost-on', playing);
-  document.body.classList.toggle('event-on', !!rushEvent);
+  const vipBanner = !rushEvent && time < vipBannerUntil;
+  document.body.classList.toggle('event-on', !!rushEvent || vipBanner);
   $('#giftBtn').classList.toggle('hidden', !playing);
   $('#giftBtn').classList.toggle('alert', loginReady());
   updateChips();
@@ -3187,8 +3331,11 @@ function updateHud(dt) {
   $('#starCount').textContent = state.stars;
   $('#starBtn').classList.toggle('alert', anyPerkAffordable());
   const eb = $('#eventBanner');
-  eb.classList.toggle('show', !!rushEvent);
+  eb.classList.toggle('show', !!rushEvent || vipBanner);
+  eb.classList.toggle('vip', vipBanner);
   if (rushEvent) eb.innerHTML = withProductArt(`<b>${rushEvent.icon} ${rushEvent.name}</b> ${rushEvent.desc} · ${Math.ceil(eventLeft)}s`);
+  else if (vipBanner && eb.dataset.vip !== vipBannerHtml) { eb.innerHTML = withProductArt(vipBannerHtml); eb.dataset.vip = vipBannerHtml; }
+  if (!vipBanner) eb.dataset.vip = '';
   if (!$('#modal').classList.contains('hidden')) {
     document.querySelectorAll('#modalCard [data-cost]').forEach(b => b.classList.toggle('disabled', state.money < +b.dataset.cost));
   }
@@ -3458,6 +3605,11 @@ function handleAction(el, act, id) {
     }
     case 'loginClaim': claimLogin(false); break;
     case 'loginDouble': if (loginReady()) showRewardedAd(() => claimLogin(true)); break;
+    case 'adminVip':
+      if (!state.sec.mon.unlocked) toast('Unlock Monitors first');
+      else if (currentVip()) toast('⭐ A VIP is already in the store');
+      else { spawnVip(); closeModal(); }
+      break;
     case 'adminLogin': state.login.last = ''; state.login.shown = ''; closeModal(); break;
     case 'adminNoAds': state.noAds = !state.noAds; toast(state.noAds ? '🚫 Remove Ads ON: no ads, free rewards' : '📺 Remove Ads OFF: ads are back'); showAdmin(); break;
     case 'saveName': {
@@ -3584,6 +3736,7 @@ function showAdmin() {
   html += row('adminLifetime', '📈', '+$1M lifetime earnings', `For testing Franchise. Claimable now: ${claimableStars()} ⭐`, 'Add');
   html += row('adminMissions', '📋', 'Finish daily missions', 'Fills today\'s 3 missions so you can claim them', 'Finish');
   html += row('adminNoAds', '🚫', 'Remove Ads (pretend bought)', 'Tests the $3.99 purchase: no full-screen ads, and every 📺 reward is free', state.noAds ? 'ON' : 'OFF', state.noAds);
+  html += row('adminVip', '⭐', 'Send a VIP now', currentVip() ? 'A VIP is in the store' : state.sec.mon.unlocked ? `Next one in ${fmtTime(state.vipIn)} of play` : 'Unlock Monitors first', 'Send');
   html += row('adminLogin', '🎁', 'Next daily reward', 'Makes the next calendar day claimable now', 'Ready');
   showModal(html, true);
 }

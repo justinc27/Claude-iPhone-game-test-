@@ -398,3 +398,5 @@ body.event-on #adChips { top: calc(var(--safe-top) + 124px); }
 .ad-box p { margin: 0 0 22px; color: #c3b8ea; font-weight: 600; }
 .ad-box .btn { width: 100%; }
 @media (prefers-reduced-motion: reduce) { .day.now, .ad-emoji { animation: none; } }
+/* the VIP shopper's arrival banner */
+#eventBanner.vip { background: linear-gradient(180deg, #fff0a8, var(--gold)); color: #4a3000; box-shadow: 0 4px 0 var(--gold-dark), 0 0 18px rgba(255,200,61,.6); }
