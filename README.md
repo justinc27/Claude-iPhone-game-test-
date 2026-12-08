@@ -41,6 +41,8 @@ You play a store clerk on the shop floor. **Drag anywhere on the screen** to wal
 - **Hiring on the floor:** the blue **HIRE CASHIER** pad (beside the checkout; it turns into **HIRE CASHIER 2** once the first cashier is hired) and **HIRE STOCKER** pad (in the stockroom) work like unlock pads. If you pay part on the floor, the Upgrades menu only charges the rest.
 - A yellow arrow and hint point to what to do next while you're learning.
 - All money is in whole dollars. Progress saves automatically. With a cashier and a stocker hired, the store keeps earning while the app is closed (up to 2 hours).
+- **Report a bug:** **⚙️ Settings → 🐞 Report a bug**. Pick what happened, describe it and tap Send. The game version, phone model and a short store summary are attached; no name or email. Offline, the report waits and sends the next time you play online.
+- The game pauses while your phone is sideways or the app is in the background.
 
 ## Admin tools (for testing)
 

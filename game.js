@@ -3530,12 +3530,86 @@ function showSettings() {
     <button class="btn" data-act="toggleSound">Sound: ${state.sound ? 'ON 🔊' : 'OFF 🔇'}</button>
     <button class="btn" data-act="toggleHaptics">Vibration: ${state.haptics ? 'ON 📳' : 'OFF 📴'}</button>
     <button class="btn" data-act="admin">🛠️ Admin tools (testing)</button>
+    <div class="set-group">Help</div>
+    <button class="btn" data-act="bugReport">🐞 Report a bug</button>
     <button class="btn danger" data-act="askReset">Reset all progress</button>
     <button class="btn disabled" data-act="close">Close</button>`);
   // the character count follows what you type
   const inp = $('#nameInput'), cnt = $('#nameCount');
   if (inp && cnt) inp.addEventListener('input', () => { cnt.textContent = `${inp.value.length}/14`; });
 }
+
+// ---------- Bug reports ----------
+// "Report a bug" in Settings sends a short report to a Google Form, whose answers land in the owner's Google Sheet.
+// Reports wait in a queue (its own localStorage key, so it survives Franchise and reset) until they send:
+// offline, or before BUG_FORM.url is filled in, they stay queued and go out later (flushBugs on load, on
+// reconnect and on returning to the app). At most BUG_LIMIT reports an hour. No name, email or account is sent.
+const GAME_VERSION = 'v28';   // shown in bug reports; keep it in step with the sw.js cache name
+const BUG_FORM = {
+  url: '',   // placeholder: the form's https://docs.google.com/forms/d/e/<id>/formResponse address
+  fields: { type: 'entry.0', text: 'entry.0', version: 'entry.0', device: 'entry.0', store: 'entry.0' },   // each question's entry id
+};
+const BUG_KEY = SAVE_KEY + '_bugs', BUG_LIMIT = 3, BUG_MAX = 500;
+const BUG_TYPES = { broke: '💥 Something broke', lost: '💾 Lost progress', looks: '🎨 Looks wrong', other: '💬 Something else' };
+function bugData() {
+  try { const d = JSON.parse(lsGet(BUG_KEY) || '{}'); return { queue: Array.isArray(d.queue) ? d.queue : [], sent: Array.isArray(d.sent) ? d.sent : [] }; }
+  catch (e) { return { queue: [], sent: [] }; }
+}
+function setBugData(d) { lsSet(BUG_KEY, JSON.stringify(d)); }
+function bugDevice() {
+  const ua = navigator.userAgent, os = (ua.match(/OS (\d+[_.]\d+)/) || [])[1];
+  const kind = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : 'Other';
+  return `${kind}${os ? ' iOS ' + os.replace('_', '.') : ''}, ${screen.width}x${screen.height}${window.Capacitor ? ', app' : ', web'}`;
+}
+function bugStore() {
+  const open = SECTIONS.filter(s => state.sec[s.id] && state.sec[s.id].unlocked).length;
+  return `${theme().name}, ${open} of ${SECTIONS.length} sections, ${money$(state.money)}, ${state.franchises} franchises, ${fmtTime(state.playTime)} played`;
+}
+function showBugReport() {
+  showModal(`<div class="emoji small">🐞</div><h2>Report a bug</h2>
+    <p class="sheet-p">Tell us what went wrong. It goes straight to the developer.</p>
+    <div class="bug-lbl">What happened?</div>
+    <div class="bug-cats">${Object.entries(BUG_TYPES).map(([k, t]) => `<button class="bug-cat" data-act="bugType" data-id="${k}">${t}</button>`).join('')}</div>
+    <div class="bug-text"><textarea id="bugText" maxlength="${BUG_MAX}" placeholder="What were you doing when it happened?"></textarea><span class="count" id="bugCount">0/${BUG_MAX}</span></div>
+    <div class="bug-info"><b>📎 Sent with your report</b><ul><li>Game version and iPhone model</li><li>Your store: ${bugStore().split(', ').slice(0, 3).join(', ')}</li></ul>No name, email or account.</div>
+    <button class="btn green" data-act="sendBug">Send report 📨</button><button class="btn disabled" data-act="close">Cancel</button>`);
+  const t = $('#bugText'), c = $('#bugCount');
+  t.addEventListener('input', () => { c.textContent = `${t.value.length}/${BUG_MAX}`; });
+}
+function sendBug() {
+  const t = $('#bugText'), text = (t && t.value || '').trim(), pick = $('.bug-cat.on');
+  if (!pick) { toast('🐞 Pick what happened first'); return; }
+  if (text.length < 5) { toast('🐞 Tell us a bit about what went wrong'); t && t.focus(); return; }
+  const d = bugData(), now = Date.now();
+  d.sent = d.sent.filter(at => now - at < 3600e3);
+  if (d.sent.length >= BUG_LIMIT) { toast('🐞 Thanks! That\'s a lot of reports. Try again in a little while.'); return; }
+  d.sent.push(now);
+  d.queue.push({ type: BUG_TYPES[pick.dataset.id], text: text.slice(0, BUG_MAX), version: GAME_VERSION, device: bugDevice(), store: bugStore(), at: new Date(now).toISOString() });
+  setBugData(d);
+  if (BUG_FORM.url && navigator.onLine !== false) {
+    showModal(`<div class="emoji">📨</div><h2>Thanks!</h2><p>Your report was sent. Every report helps make the game better.</p><button class="btn green" data-act="close">Back to my store</button>`);
+  } else {
+    showModal(`<div class="emoji">📶</div><h2>Saved for later</h2><p>${BUG_FORM.url ? 'You\'re offline right now. Your report' : 'Reports can\'t be sent yet in this test version. Yours is saved and'} will send by itself the next time you play with a connection.</p><button class="btn green" data-act="close">OK</button>`);
+  }
+  flushBugs();
+}
+let bugSending = false;
+async function flushBugs() {
+  if (bugSending || !BUG_FORM.url || navigator.onLine === false) return;
+  bugSending = true;
+  try {
+    for (;;) {
+      const d = bugData(), r = d.queue[0];
+      if (!r) break;
+      const body = new URLSearchParams();
+      for (const [k, entry] of Object.entries(BUG_FORM.fields)) body.append(entry, k === 'text' ? `${r.text}\n(${r.at})` : r[k]);
+      await fetch(BUG_FORM.url, { method: 'POST', mode: 'no-cors', body });   // Google Forms gives no readable reply; reaching it counts as sent
+      const now = bugData(); now.queue.shift(); setBugData(now);
+    }
+  } catch (e) { /* offline or blocked: keep the queue for next time */ }
+  bugSending = false;
+}
+window.addEventListener('online', flushBugs);
 
 function handleAction(el, act, id) {
   switch (act) {
@@ -3650,6 +3724,9 @@ function handleAction(el, act, id) {
     case 'toggleSound': state.sound = !state.sound; showSettings(); break;
     case 'toggleHaptics': state.haptics = !state.haptics; if (state.haptics) buzz('medium'); showSettings(); break;
     case 'admin': showAdmin(); break;
+    case 'bugReport': showBugReport(); break;
+    case 'bugType': document.querySelectorAll('.bug-cat').forEach(b => b.classList.toggle('on', b === el)); break;
+    case 'sendBug': sendBug(); break;
     case 'adminMoney': adminSetUnlimited(!state.admin.unlimited); showAdmin(); break;
     case 'adminSpeed': state.admin.speed = +id; toast(`⏩ Game speed ${id}x`); showAdmin(); break;
     case 'adminUnlock': adminUnlockAll(); showAdmin(); break;
@@ -3967,7 +4044,7 @@ function setHidden(hidden) {
     if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => {});
   } else {
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-    applyOffline(); last = performance.now();
+    applyOffline(); last = performance.now(); flushBugs();
   }
 }
 document.addEventListener('visibilitychange', () => setHidden(document.hidden));
@@ -4015,6 +4092,7 @@ function hideSplash() {
   later(Math.max(0, 700 - performance.now()), () => { el.classList.add('out'); later(500, () => el.remove()); });
 }
 requestAnimationFrame(hideSplash);
+later(3000, flushBugs);   // send any bug reports still waiting from earlier
 if (state.tut.step < 0) showWelcome();
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

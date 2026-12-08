@@ -425,3 +425,15 @@ body.event-on #adChips { top: calc(var(--safe-top) + 124px); }
 .splash-bar i { display: block; height: 100%; width: 100%; background: var(--gold); border-radius: 5px; transform-origin: left; animation: splashFill .7s ease-out both; }
 @keyframes splashFill { from { transform: scaleX(.08); } to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) { .splash-bar i { animation: none; } #splash { transition: none; } }
+/* the bug report form (Settings → Report a bug) */
+.bug-lbl { text-align: left; font-weight: 700; font-size: 15px; margin: 2px 2px 6px; color: var(--ink); }
+.bug-cats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 12px; }
+.modal-card .bug-cat { margin: 0; border: 0; border-radius: 14px; padding: 10px 6px; font: inherit; font-weight: 700; font-size: 14px; background: #f4f1ff; color: var(--ink); box-shadow: inset 0 0 0 2px #e3ddfa; }
+.modal-card .bug-cat.on { background: #efe7ff; box-shadow: inset 0 0 0 3px #7a45ff; color: #3b1f8f; }
+.bug-text { position: relative; margin-bottom: 10px; }
+.bug-text textarea { width: 100%; height: 118px; resize: none; border: 0; border-radius: 14px; padding: 12px 12px 26px; font: inherit; font-size: 16px; font-weight: 500; color: var(--ink); background: #fff; box-shadow: inset 0 0 0 2px #e3ddfa; text-align: left; -webkit-user-select: text; user-select: text; outline: none; }
+.bug-text textarea:focus { box-shadow: inset 0 0 0 3px #7a45ff; }
+.bug-text .count { position: absolute; right: 12px; bottom: 10px; font-size: 12px; font-weight: 700; color: var(--ink-soft); pointer-events: none; }
+.bug-info { background: #f4f1ff; border-radius: 14px; padding: 10px 12px; text-align: left; font-size: 13px; font-weight: 600; color: var(--ink-soft); margin-bottom: 12px; box-shadow: inset 0 0 0 2px #e3ddfa; }
+.bug-info b { color: var(--ink); }
+.bug-info ul { margin: 6px 0 0; padding-left: 18px; }
