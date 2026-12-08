@@ -17,6 +17,8 @@
 }
 
 :root {
+  /* always a light-mode page, so a dark-mode browser or viewer can't turn form text white */
+  color-scheme: light;
   --bg1: #2a1470;
   --bg2: #5b2bd1;
   --ink: #2b2350;
@@ -273,7 +275,7 @@ button {
 .modal-card .emoji { font-size: 56px; }
 .modal-card .btn { width: 100%; margin-top: 10px; }
 .modal-card input {
-  width: 100%; font: inherit; font-size: 17px; padding: 12px; border-radius: 14px;
+  width: 100%; font: inherit; font-size: 17px; padding: 12px; border-radius: 14px; color: var(--ink);
   border: 3px solid var(--card-edge); outline: none; text-align: center; -webkit-user-select: text; user-select: text;
 }
 /* Settings: the store-name section */
