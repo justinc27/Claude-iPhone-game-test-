@@ -42,6 +42,7 @@ You play a store clerk on the shop floor. **Drag anywhere on the screen** to wal
 - A yellow arrow and hint point to what to do next while you're learning.
 - All money is in whole dollars. Progress saves automatically. With a cashier and a stocker hired, the store keeps earning while the app is closed (up to 2 hours).
 - **Report a bug:** **⚙️ Settings → 🐞 Report a bug**. Pick what happened, describe it and tap Send. The game version, phone model and a short store summary are attached; no name or email. Offline, the report waits and sends the next time you play online.
+- **Rating the game:** in the iPhone app, Apple's rating box may appear after a big moment (Graphics Cards, your first Franchise, a perfect VIP), never during the tutorial or the first 20 minutes, and at most once a month.
 - The game pauses while your phone is sideways or the app is in the background.
 
 ## Admin tools (for testing)

@@ -150,6 +150,7 @@ function freshState(keep = {}) {
     login: keep.login || { day: 0, week: 0, last: '', shown: '' },
     boost: keep.boost || { left: 0, day: '', watched: 0 },
     noAds: !!keep.noAds, playTime: keep.playTime || 0,
+    reviewAt: keep.reviewAt || 0,   // when Apple's rating box was last asked for (ms)
     // VIP shoppers: seconds of play until the next one, VIPs served, and perfect visits (everything on their list)
     vipIn: keep.vipIn || 900, vipServed: keep.vipServed || 0, vipPerfect: keep.vipPerfect || 0, vipIntro: !!keep.vipIntro,
     storeName: keep.storeName || 'Chip Shack',
@@ -883,6 +884,7 @@ function vipPaid(tip, at) {
   state.vipServed++;
   if (tip) {
     state.vipPerfect++;
+    maybeAskReview();
     fx.push({ type: 'text', text: `⭐ VIP TIP +${money$(tip)}`, x: at.x, y: at.y - 110, t: 0, life: 2, big: true });
     sfx.fanfare(); confetti();
   } else toast('⭐ The VIP paid, but missed some items. No tip this time');
@@ -1239,7 +1241,7 @@ function doFranchise() {
     restocked: state.restocked, sold: state.sold, stars: state.stars + gain, starsClaimed: state.starsClaimed + gain,
     franchises: state.franchises + 1, achDone: state.achDone, achClaimed: state.achClaimed, daily: state.daily,
     starPerks: state.starPerks, tut: state.tut, tipsSeen: state.tipsSeen,
-    login: state.login, boost: state.boost, noAds: state.noAds, playTime: state.playTime,
+    login: state.login, boost: state.boost, noAds: state.noAds, playTime: state.playTime, reviewAt: state.reviewAt,
     vipIn: state.vipIn, vipServed: state.vipServed, vipPerfect: state.vipPerfect, vipIntro: state.vipIntro,
     admin: { ...state.admin, savedMoney: 0 },
   };
@@ -1253,7 +1255,7 @@ function doFranchise() {
   rebuildGrid();
   save(true); closeModal(); confetti(); sfx.unlock();
   toast(`⭐ Welcome to your new ${theme().name}! Profit x${starMult().toFixed(2)}`);
-  later(1500, maybeInterstitial);
+  if (!(state.franchises === 1 && maybeAskReview())) later(1500, maybeInterstitial);   // the first Franchise asks for a rating instead
 }
 
 // ---------- Missions & achievements ----------
@@ -1584,6 +1586,7 @@ function unlockSection(id) {
   if (SEC[id].shelf) { st.stock = 3; state.crates[id] = crateMax(); }
   sfx.unlock(); confetti();
   toast(`${SEC[id].icon} ${SEC[id].name} unlocked!`);
+  if (id === 'gpu') maybeAskReview();
   pushOut(state.player, SEC[id].shelf || SEC[id].bench);
   save();
 }
@@ -3544,7 +3547,7 @@ function showSettings() {
 // Reports wait in a queue (its own localStorage key, so it survives Franchise and reset) until they send:
 // offline, or before BUG_FORM.url is filled in, they stay queued and go out later (flushBugs on load, on
 // reconnect and on returning to the app). At most BUG_LIMIT reports an hour. No name, email or account is sent.
-const GAME_VERSION = 'v30';   // shown in bug reports; keep it in step with the sw.js cache name
+const GAME_VERSION = 'v31';   // shown in bug reports; keep it in step with the sw.js cache name
 const BUG_FORM = {
   url: '',   // placeholder: the form's https://docs.google.com/forms/d/e/<id>/formResponse address
   fields: { type: 'entry.0', text: 'entry.0', version: 'entry.0', device: 'entry.0', store: 'entry.0' },   // each question's entry id
@@ -3884,6 +3887,26 @@ function maybeInterstitial() {
   if (now - lastInterAt < INTER_GAP * 1000 || now - lastRewardedAt < INTER_AFTER_REWARD * 1000) return;
   lastInterAt = now;
   fakeAd(false, () => {});
+}
+
+// ---------- Rating prompt ----------
+// Apple's own rating box (SKStoreReviewController, through the @capacitor-community/in-app-review plugin), asked for
+// right after a happy moment: unlocking Graphics Cards, the first Franchise, a perfect VIP visit. Never in the tutorial,
+// before 20 minutes of play, within 2 minutes of an ad, or within 30 days of the last ask. iOS itself shows it at most
+// 3 times a year and may skip it. Does nothing outside the iPhone app.
+const REVIEW_PLAY = 20 * 60, REVIEW_GAP = 30 * 86400000, REVIEW_AFTER_AD = 120000;
+function reviewPlugin() {
+  try { return (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.InAppReview) || null; } catch (e) { return null; }
+}
+function maybeAskReview() {
+  const R = reviewPlugin();
+  if (!R || adPlaying || tutActive() || state.tut.step < 0 || state.playTime < REVIEW_PLAY) return false;
+  if (Date.now() - (state.reviewAt || 0) < REVIEW_GAP) return false;
+  const now = performance.now();
+  if (now - lastRewardedAt < REVIEW_AFTER_AD || now - lastInterAt < REVIEW_AFTER_AD) return false;
+  state.reviewAt = Date.now(); save();
+  later(2000, () => { if (!adPlaying) try { R.requestReview().catch(() => {}); } catch (e) { /* not available */ } });
+  return true;
 }
 
 // ---------- 2× Income boost ----------
