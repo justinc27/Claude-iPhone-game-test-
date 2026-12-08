@@ -3555,7 +3555,7 @@ function showSettings() {
 // Reports wait in a queue (its own localStorage key, so it survives Franchise and reset) until they send:
 // offline, or before BUG_FORM.url is filled in, they stay queued and go out later (flushBugs on load, on
 // reconnect and on returning to the app). At most BUG_LIMIT reports an hour. No name, email or account is sent.
-const GAME_VERSION = 'v34';   // shown in bug reports; keep it in step with the sw.js cache name
+const GAME_VERSION = 'v35';   // shown in bug reports; keep it in step with the sw.js cache name
 const BUG_FORM = {
   url: '',   // placeholder: the form's https://docs.google.com/forms/d/e/<id>/formResponse address
   fields: { type: 'entry.0', text: 'entry.0', version: 'entry.0', device: 'entry.0', store: 'entry.0' },   // each question's entry id
@@ -3699,7 +3699,7 @@ function handleAction(el, act, id) {
     case 'close': closeModal(); break;
     // ads and the daily calendar
     case 'boostAdd':
-      if (boostCanAdd()) showRewardedAd(() => { boostToday().watched++; addBoost(BOOST_ADD); sfx.unlock(); toast('⚡ +30 min of 2× Income!'); showBoost(); });
+      if (boostCanAdd()) showRewardedAd(() => { const add = boostNextAdd(); boostToday().watched++; addBoost(add); sfx.unlock(); toast(`⚡ +${add / 60} min of 2× Income!`); showBoost(); });
       break;
     case 'truckAd':
       if (truckChipOn()) showRewardedAd(() => { if (truck.phase === 'away') truckTimer = 0; toast('🚚 The truck is on its way!'); });
@@ -3918,11 +3918,13 @@ function maybeAskReview() {
 }
 
 // ---------- 2× Income boost ----------
-// Each ad adds 30 minutes, stacking up to 4 hours, 8 ads a day. The timer only runs while you play.
-const BOOST_ADD = 30 * 60, BOOST_MAX = 4 * 3600, BOOST_PER_DAY = 8;
+// Each ad adds 5 minutes more than the last one today (5, 10, 15 … 40 min), stacking up to 4 hours, 8 ads a day.
+// The steps start over each day. The timer only runs while you play.
+const BOOST_STEP = 5 * 60, BOOST_MAX = 4 * 3600, BOOST_PER_DAY = 8;
 function boostMult() { return state.boost.left > 0 ? 2 : 1; }
 function baseRate() { return state.rateBase || state.rate; }
 function boostToday() { const b = state.boost; if (b.day !== todayKey()) { b.day = todayKey(); b.watched = 0; } return b; }
+function boostNextAdd() { return BOOST_STEP * (boostToday().watched + 1); }
 function boostCanAdd() { const b = boostToday(); return b.watched < BOOST_PER_DAY && b.left < BOOST_MAX - 60; }
 function addBoost(sec) { state.boost.left = Math.min(BOOST_MAX, state.boost.left + sec); }
 function fmtClock(s) {
@@ -3943,7 +3945,7 @@ function showBoost() {
     <p class="sheet-p">Everything you earn is doubled while the timer runs. It only counts down while you play.</p>
     <div class="boost-row"><b id="boostLeft">${b.left > 0 ? fmtClock(b.left) + ' left' : 'Not running'}</b><span>max 4:00:00</span></div>
     <div class="meter big"><i id="boostBar" style="width:${b.left / BOOST_MAX * 100}%"></i></div>
-    <button class="btn ${can ? 'green' : 'disabled'}" data-act="boostAdd">${adLabel(state.noAds ? 'Add +30 min' : 'Watch for +30 min')}<small>${sub}</small></button>
+    <button class="btn ${can ? 'green' : 'disabled'}" data-act="boostAdd">${adLabel(`${state.noAds ? 'Add' : 'Watch for'} +${Math.min(BOOST_PER_DAY, b.watched + 1) * BOOST_STEP / 60} min`)}<small>${sub}</small></button>
     ${state.noAds ? '<div class="ad-note">🚫 You own Remove Ads, so boosts are free.</div>' : ''}`, true);
 }
 
