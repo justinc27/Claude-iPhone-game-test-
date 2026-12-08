@@ -105,6 +105,12 @@ Monetization decided by the owner: rewarded ads plus occasional full-screen ads 
   - Performance (profiled in headless Chromium at 4x CPU slowdown): the game's own update and drawing cost under 1 ms a frame, and real frames hold 60 fps. The start-up stutter fixes above were checked in headless Chromium only; check performance changes on a real iPhone, since headless runs can't measure its GPU cost. When timing `render()` in a loop without `requestAnimationFrame`, expect a fake ~450 ms spike every ~65 calls: the canvas queues its drawing until it is shown.
   - Colours on the canvas are hard-coded, with no theme tokens.
 
+## Waiting on the owner (remind them)
+
+At the start of a session, remind the owner of anything still open here, and remove an item once it's done.
+
+- **Bug report Google Form (since Dec 8, 2026):** the owner is to create a Google Form with 5 short-answer questions in this order (Type, What happened, Game version, iPhone, Store details), link it to a Google Sheet, and send its link. Then fill in `BUG_FORM` in `game.js` (the `formResponse` address and each question's `entry.` id), test a report, and ship. Until then, reports are saved on the phone.
+
 ## Ideas for later (not approved to build)
 
 The owner noted these as possible future features. Don't build them without the owner's go-ahead.
