@@ -1176,8 +1176,11 @@ function claimableStars() { return Math.max(0, starsEarned() - state.starsClaime
 const FRANCHISE_BASE = 1500000, FRANCHISE_GROWTH = 4;
 function franchiseCost() { return FRANCHISE_BASE * Math.pow(FRANCHISE_GROWTH, state.franchises); }
 function allSectionsOpen() { return SECTIONS.every(s => state.sec[s.id].unlocked); }
-function canFranchise() { return claimableStars() > 0 && allSectionsOpen() && state.money >= franchiseCost(); }
+// The Flagship Store is the last store for now: its Franchise button says "Coming soon"
+function atLastStore() { return state.franchises >= THEMES.length - 1; }
+function canFranchise() { return !atLastStore() && claimableStars() > 0 && allSectionsOpen() && state.money >= franchiseCost(); }
 function franchiseBlock() {
+  if (atLastStore()) return 'Bigger stores are coming soon!';
   if (!allSectionsOpen()) return `Unlock all ${SECTIONS.length} sections first (${countUnlocked(SECTIONS.map(s => s.id))}/${SECTIONS.length} open)`;
   if (claimableStars() <= 0) return `Earn your next Star first (at ${money$(nextStarAt())} lifetime earnings)`;
   if (state.money < franchiseCost()) return `You need ${money$(franchiseCost())} (you have ${money$(Math.floor(state.money))})`;
@@ -1225,6 +1228,11 @@ function buyPerk(id) {
   save(); showStarShop();
 }
 function franchiseHtml() {
+  if (atLastStore()) return `<div class="group">Franchise <span>Start over in a bigger location</span></div>
+    <div class="item franchise"><div class="avatar" style="--c:#fff1b8">⭐</div>
+      <div class="info"><div class="title">${state.stars} Stars <small>profit x${starMult().toFixed(2)}</small></div>
+      <div class="desc">Now: ${theme().name}, the biggest location yet. Bigger stores are on the way!</div></div>
+      <button class="btn owned" disabled>Coming<small>soon</small></button></div>`;
   const gain = claimableStars();
   const next = themeFor(state.franchises + 1);
   return `<div class="group">Franchise <span>Start over in a bigger location</span></div>
@@ -3547,7 +3555,7 @@ function showSettings() {
 // Reports wait in a queue (its own localStorage key, so it survives Franchise and reset) until they send:
 // offline, or before BUG_FORM.url is filled in, they stay queued and go out later (flushBugs on load, on
 // reconnect and on returning to the app). At most BUG_LIMIT reports an hour. No name, email or account is sent.
-const GAME_VERSION = 'v31';   // shown in bug reports; keep it in step with the sw.js cache name
+const GAME_VERSION = 'v32';   // shown in bug reports; keep it in step with the sw.js cache name
 const BUG_FORM = {
   url: '',   // placeholder: the form's https://docs.google.com/forms/d/e/<id>/formResponse address
   fields: { type: 'entry.0', text: 'entry.0', version: 'entry.0', device: 'entry.0', store: 'entry.0' },   // each question's entry id
