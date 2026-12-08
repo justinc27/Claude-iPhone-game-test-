@@ -151,7 +151,7 @@ function freshState(keep = {}) {
     boost: keep.boost || { left: 0, day: '', watched: 0 },
     noAds: !!keep.noAds, playTime: keep.playTime || 0,
     // VIP shoppers: seconds of play until the next one, VIPs served, and perfect visits (everything on their list)
-    vipIn: keep.vipIn || 900, vipServed: keep.vipServed || 0, vipPerfect: keep.vipPerfect || 0,
+    vipIn: keep.vipIn || 900, vipServed: keep.vipServed || 0, vipPerfect: keep.vipPerfect || 0, vipIntro: !!keep.vipIntro,
     storeName: keep.storeName || 'Byte Depot',
     sound: keep.sound !== undefined ? keep.sound : true,
     haptics: keep.haptics !== undefined ? keep.haptics : true,
@@ -846,6 +846,38 @@ function spawnVip() {
   vipBannerHtml = `<b>⭐ A VIP is here: ${look.name}!</b>Wants ${c.wants.map(id => SEC[id].icon).join('')} · pays 3× · keep them stocked`;
   sfx.fanfare(); buzz('success');
 }
+// The first VIP gets a card of its own, ahead of any other tip, with a portrait of them drawn by the game
+function vipIntroOpen() { return !$('#modal').classList.contains('hidden') && $('#modalCard').dataset.panel === 'vipIntro'; }
+function vipPortrait(v) {
+  const pc = document.createElement('canvas'); pc.width = 240; pc.height = 200;
+  const keep = ctx;
+  try {
+    ctx = pc.getContext('2d'); ctx.scale(2, 2);
+    const g = ctx.createRadialGradient(60, 60, 5, 60, 60, 70);
+    g.addColorStop(0, '#fff6d6'); g.addColorStop(1, '#ffe9a8');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 120, 100);
+    drawPerson({ ...v, x: 60, y: 82, path: [], moving: false, cart: [], mood: null }, 'cust');
+  } finally { ctx = keep; }
+  return pc.toDataURL();
+}
+function checkVipIntro() {
+  if (state.vipIntro || adPlaying || !$('#modal').classList.contains('hidden')) return;
+  const v = currentVip();
+  if (!v) return;
+  state.vipIntro = true;
+  showModal(`<div class="vip-hero"><img src="${vipPortrait(v)}" alt=""></div>
+    <h2>Your first VIP shopper!</h2>
+    <p>A <b>${v.look.name}</b> just walked in. VIPs are rare, big-spending shoppers. Look for the gold stars!</p>
+    <ul class="tip-list">
+      <li><span>💰</span><span><b>Why they matter:</b> they pay <b>3× prices</b>, plus a <b>50% tip</b> if they get everything on their list.</span></li>
+      <li><span>📋</span><span><b>What they want:</b> the gold bubble over them lists 4–6 items. Green ✓ is on the shelf, red ! is out.</span></li>
+      <li><span>⏱️</span><span><b>Keep them stocked:</b> they wait ${VIP_PATIENCE} seconds at an empty shelf. Follow the arrow to grab what they need.</span></li>
+      <li><span>🤩</span><span><b>Red Carpet:</b> give 10 VIPs everything they want to earn a ⭐ Star.</span></li>
+    </ul>
+    <button class="btn green" data-act="close">Let's look after them! ⭐</button>`);
+  $('#modalCard').dataset.panel = 'vipIntro';
+  save();
+}
 // At checkout (the sale itself is worked out in updateRegister)
 function vipPaid(tip, at) {
   state.vipServed++;
@@ -957,7 +989,7 @@ function updateCustomer(c, dt) {
       if (st.stock > 0) { st.stock--; c.cart.push(stop.id); done = true; c.waiting = false; if (c.vip) c.patience = VIP_PATIENCE; }
       else {
         c.waiting = true;
-        c.patience -= dt;
+        if (!(c.vip && vipIntroOpen())) c.patience -= dt;   // a VIP's wait starts once you've read the card
         if (c.patience <= 0) {
           done = true; c.waiting = false; c.patience = c.vip ? VIP_PATIENCE : 10;
           if (c.vip) { c.vipMissed = true; toast(`⭐ The VIP gave up on the ${SEC[stop.id].item}. No tip this time`); }
@@ -1208,7 +1240,7 @@ function doFranchise() {
     franchises: state.franchises + 1, achDone: state.achDone, achClaimed: state.achClaimed, daily: state.daily,
     starPerks: state.starPerks, tut: state.tut, tipsSeen: state.tipsSeen,
     login: state.login, boost: state.boost, noAds: state.noAds, playTime: state.playTime,
-    vipIn: state.vipIn, vipServed: state.vipServed, vipPerfect: state.vipPerfect,
+    vipIn: state.vipIn, vipServed: state.vipServed, vipPerfect: state.vipPerfect, vipIntro: state.vipIntro,
     admin: { ...state.admin, savedMoney: 0 },
   };
   state = freshState(keep);
@@ -3163,10 +3195,6 @@ const TIPS = [
     ['📋', 'Claim it in Missions. Achievements and goals are listed there.'],
     ['⭐', 'Stars add 5% to all your prices, forever.'],
     ['🛍️', 'Spend them on perks in the Star Shop (the ⭐ button).']] },
-  { id: 'vip', when: () => customers.some(c => c.vip), emoji: '⭐', title: 'A VIP shopper is here!', lines: [
-    ['🌟', 'Every so often a VIP shops in your store. Look for the stars!'],
-    ['✅', 'Their bubble lists what they want: green means in stock, a red ! means it\'s out.'],
-    ['💰', 'They pay 3× prices, plus a 50% tip if they get everything on their list.']] },
   { id: 'franchise', when: () => allSectionsOpen(), emoji: '🏬', title: 'Every section is open!', lines: [
     ['💰', 'Your next goal: Franchise into a bigger store (in Upgrades).'],
     ['⭐', 'You start over in a fancier store and keep your Stars.'],
@@ -3304,6 +3332,7 @@ function updateHud(dt) {
   hint.textContent = currentObjective ? currentObjective.text : '';
   hint.classList.toggle('show', !!(currentObjective && currentObjective.text) && !tutActive());   // the tutorial card replaces the hint line
   updateTutorial();
+  checkVipIntro();
   checkLogin();
   checkRushReward();
   checkTips();
