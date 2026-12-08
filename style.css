@@ -419,7 +419,8 @@ body.event-on #adChips { top: calc(var(--safe-top) + 124px); }
 #splash.out { opacity: 0; pointer-events: none; }
 .splash-icon { width: 124px; height: 124px; border-radius: 28px; overflow: hidden; box-shadow: 0 0 0 4px rgba(255,255,255,.15), 0 0 44px rgba(255,200,61,.5); }
 .splash-icon svg { display: block; width: 100%; height: 100%; }
-#splash h1 { margin: 20px 0 4px; font-size: 30px; line-height: 1.05; }
+#splash h1 { margin: 20px 0 2px; font-size: 34px; line-height: 1.05; }
+.splash-tag { margin: 0 0 6px; font-size: 13px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); }
 #splash p { margin: 0; color: #c3b8ea; font-weight: 500; font-size: 14px; }
 .splash-bar { width: 150px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.18); margin-top: 28px; overflow: hidden; }
 .splash-bar i { display: block; height: 100%; width: 100%; background: var(--gold); border-radius: 5px; transform-origin: left; animation: splashFill .7s ease-out both; }

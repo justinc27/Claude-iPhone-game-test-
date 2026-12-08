@@ -20,7 +20,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What the game is
 
-PC Parts Tycoon is a top-down idle tycoon game for iPhone, written in plain HTML, CSS and JS with no build step. The player is a clerk in a PC parts store. They walk with a touch joystick (drag anywhere), carry boxes from the stockroom to the shelves, check out shoppers at the registers, unlock sections on floor pads, and hire staff.
+Chip Shack: Idle PC Store (its App Store name; it was called PC Parts Tycoon while in development) is a top-down idle tycoon game for iPhone, written in plain HTML, CSS and JS with no build step. The player is a clerk in a PC parts store. They walk with a touch joystick (drag anywhere), carry boxes from the stockroom to the shelves, check out shoppers at the registers, unlock sections on floor pads, and hire staff.
 
 Main systems, all in `game.js`:
 
@@ -51,7 +51,7 @@ Monetization decided by the owner: rewarded ads plus occasional full-screen ads 
 
 - **Saved vs. temporary state.**
   - Everything saved lives on the global `state` object, created by `freshState(keep)`. `keep` carries what survives a Franchise.
-  - Saved under the `localStorage` key `pcPartsTycoon_store_v2`, with nested objects merged with defaults in `mergeSave()`. A new saved field needs a default in `freshState()` and, if nested, merging in `mergeSave()`.
+  - Saved under the `localStorage` key `pcPartsTycoon_store_v2` (it keeps the old name: changing it would lose every save), with nested objects merged with defaults in `mergeSave()`. A new saved field needs a default in `freshState()` and, if nested, merging in `mergeSave()`.
   - Save protection:
     - `save()` only writes a save that passes `parseSave()`.
     - It refreshes a backup (`_backup` key) once a minute and on Franchise, reset and `pagehide`.
@@ -132,7 +132,7 @@ The owner noted these as possible future features. Don't build them without the 
 
 - **Preview link:** a single HTML file built by `python3 tools/build-preview.py OUTPUT.html [--title NAME]` from `index.html`. `style.css` and `game.js` are copied into the page, the bundled font files in `fonts/` are embedded in the CSS as `data:` URLs (the font preload link is dropped), and the service-worker registration at the end of `game.js` is removed. Previews and the main link each keep their own save.
 - **App icon and launch screen:** the icon is a box of PC parts (graphics card, CPU, RAM) on gold rays with coin stacks. `icons/icon.svg` is the source; `icon-180.png` (home screen), `icon-192.png` and `icon-512.png` (manifest) and `icon-1024.png` (App Store, not in the offline cache) are rendered from it with Playwright, with no transparency. The launch screen (`#splash` in `index.html`, with its own copy of the icon inline so the preview needs no image files) shows for at least 0.7 s, then `hideSplash` fades it after the first frame. In the Capacitor app, use the same design for the native launch screen.
-- **Service worker:** `sw.js` serves cached files and refreshes them in the background. Change its cache name (currently `pc-tycoon-v29`) when shipping changed files, so the installed app picks them up.
+- **Service worker:** `sw.js` serves cached files and refreshes them in the background. Change its cache name (currently `pc-tycoon-v30`) when shipping changed files, so the installed app picks them up.
 
 ## Where things are
 

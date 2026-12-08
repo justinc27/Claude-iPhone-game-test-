@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the one-file preview page used for the claude.ai links.
 
-Usage: python3 tools/build-preview.py OUTPUT.html [--title "PC Parts Tycoon"]
+Usage: python3 tools/build-preview.py OUTPUT.html [--title "Chip Shack"]
 
 Copies style.css and game.js into the page, embeds the bundled fonts as
 data: URLs, drops links to other files (icons, manifest, font preload) and

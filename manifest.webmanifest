@@ -1,7 +1,7 @@
 {
-  "name": "PC Parts Tycoon",
-  "short_name": "PC Tycoon",
-  "description": "Idle tycoon game: run your own PC parts superstore.",
+  "name": "Chip Shack: Idle PC Store",
+  "short_name": "Chip Shack",
+  "description": "Chip Shack: an idle tycoon game where you run your own PC parts store.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

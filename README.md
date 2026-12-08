@@ -1,4 +1,4 @@
-# PC Parts Tycoon 🖥️💰
+# Chip Shack: Idle PC Store 🖥️💰
 
 A store tycoon game for iPhone. You run a PC parts store as a character on the shop floor: restock the shelves, check out shoppers, unlock new sections, level them up and hire staff.
 
@@ -70,7 +70,7 @@ Wrap it with [Capacitor](https://capacitorjs.com/):
 
 ```bash
 npm init -y && npm i @capacitor/core @capacitor/cli @capacitor/ios
-npx cap init "PC Parts Tycoon" com.example.pctycoon --web-dir .
+npx cap init "Chip Shack" com.example.chipshack --web-dir .
 npx cap add ios && npx cap open ios   # requires a Mac with Xcode
 ```
 
