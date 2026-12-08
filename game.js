@@ -4008,6 +4008,13 @@ resize();
 cam.x = state.player.x; cam.y = state.player.y;
 applyOffline();
 requestAnimationFrame(t => { last = t; frame(t); });
+// the launch screen stays up for at least 0.7 s (its loading bar fills), then fades once the store is drawn
+function hideSplash() {
+  const el = $('#splash');
+  if (!el) return;
+  later(Math.max(0, 700 - performance.now()), () => { el.classList.add('out'); later(500, () => el.remove()); });
+}
+requestAnimationFrame(hideSplash);
 if (state.tut.step < 0) showWelcome();
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

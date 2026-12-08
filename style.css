@@ -413,3 +413,15 @@ body.event-on #adChips { top: calc(var(--safe-top) + 124px); }
 .rotate-box p { margin: 0; color: #c3b8ea; font-weight: 600; }
 @keyframes turnUpright { 0%, 30% { transform: rotate(-90deg); } 60%, 100% { transform: rotate(0deg); } }
 @media (prefers-reduced-motion: reduce) { .rotate-phone { animation: none; } }
+/* the launch screen: shown while the game loads, then faded out after the first frame (hideSplash) */
+#splash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; text-align: center;
+  background: radial-gradient(circle at 50% 38%, #7a45ff, #3b1f8f 55%, var(--bg1)); transition: opacity .45s ease; }
+#splash.out { opacity: 0; pointer-events: none; }
+.splash-icon { width: 124px; height: 124px; border-radius: 28px; overflow: hidden; box-shadow: 0 0 0 4px rgba(255,255,255,.15), 0 0 44px rgba(255,200,61,.5); }
+.splash-icon svg { display: block; width: 100%; height: 100%; }
+#splash h1 { margin: 20px 0 4px; font-size: 30px; line-height: 1.05; }
+#splash p { margin: 0; color: #c3b8ea; font-weight: 500; font-size: 14px; }
+.splash-bar { width: 150px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.18); margin-top: 28px; overflow: hidden; }
+.splash-bar i { display: block; height: 100%; width: 100%; background: var(--gold); border-radius: 5px; transform-origin: left; animation: splashFill .7s ease-out both; }
+@keyframes splashFill { from { transform: scaleX(.08); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .splash-bar i { animation: none; } #splash { transition: none; } }
