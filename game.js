@@ -1327,18 +1327,21 @@ function updatePlayer(dt) {
     if (Math.random() < dt * 20) fx.push({ type: 'coin', x: p.x, y: p.y - 30, tx: BREAK_ROOM.pad.x, ty: BREAK_ROOM.pad.y, t: 0 });
     if (state.breakPaid >= BREAK_ROOM.cost) buildBreakRoom();
   }
-  // Hire pads: money flows in while you stand on them
+  // Hire pads: money flows in while you stand on them. Both cashier pads share one spot, so after a hire
+  // the next pad there waits until you step off (otherwise hiring Cass would roll straight into Cody).
+  if (hireHold && !inRect(p, hireHold)) hireHold = null;
   for (const k in HIRE_PADS) {
     if (state.staff[k] || !staffAvailable(k)) continue;
     const pad = HIRE_PADS[k], cost = STAFF[k].cost;
-    if (inRect(p, padRect(pad)) && state.money >= 1) {
+    if (!hireHold && inRect(p, padRect(pad)) && state.money >= 1) {
       const amt = Math.min(state.money, cost - state.staffPaid[k], (state.admin.unlimited ? Infinity : Math.max(1, Math.round(Math.max(25, cost / 1.6) * dt))));
       state.money -= amt; state.staffPaid[k] += amt;
       if (Math.random() < dt * 20) fx.push({ type: 'coin', x: p.x, y: p.y - 30, tx: pad.x, ty: pad.y, t: 0 });
-      if (state.staffPaid[k] >= cost) hireStaff(k);
+      if (state.staffPaid[k] >= cost) { hireStaff(k); hireHold = padRect(pad); }
     }
   }
 }
+let hireHold = null;   // the pad you just hired on
 function collectPile(spot, amount, clear) {
   clear();
   bank(amount, spot.x, spot.y - 6, 'bills');
