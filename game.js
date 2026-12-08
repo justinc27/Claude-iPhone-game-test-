@@ -3555,7 +3555,7 @@ function showSettings() {
 // Reports wait in a queue (its own localStorage key, so it survives Franchise and reset) until they send:
 // offline, or before BUG_FORM.url is filled in, they stay queued and go out later (flushBugs on load, on
 // reconnect and on returning to the app). At most BUG_LIMIT reports an hour. No name, email or account is sent.
-const GAME_VERSION = 'v32';   // shown in bug reports; keep it in step with the sw.js cache name
+const GAME_VERSION = 'v33';   // shown in bug reports; keep it in step with the sw.js cache name
 const BUG_FORM = {
   url: '',   // placeholder: the form's https://docs.google.com/forms/d/e/<id>/formResponse address
   fields: { type: 'entry.0', text: 'entry.0', version: 'entry.0', device: 'entry.0', store: 'entry.0' },   // each question's entry id

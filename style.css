@@ -145,6 +145,7 @@ button {
 #upgradeBtn { position: absolute; right: 14px; bottom: calc(var(--safe-bottom) + 14px); z-index: 6; width: 52px; height: 52px; min-width: 0; padding: 0; border-radius: 16px; font-size: 22px; }
 .tb-left { display: flex; gap: 6px; }
 #missionsBtn { position: relative; }
+#upgradeBtn .up-arrow { display: block; margin: 0 auto; pointer-events: none; }
 #missionsBtn .dot, #upgradeBtn .dot {
   position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border-radius: 50%;
   background: var(--red); border: 2px solid #fff; display: none;

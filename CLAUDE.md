@@ -133,7 +133,7 @@ The owner noted these as possible future features. Don't build them without the 
 
 - **Preview link:** a single HTML file built by `python3 tools/build-preview.py OUTPUT.html [--title NAME]` from `index.html`. `style.css` and `game.js` are copied into the page, the bundled font files in `fonts/` are embedded in the CSS as `data:` URLs (the font preload link is dropped), and the service-worker registration at the end of `game.js` is removed. Previews and the main link each keep their own save.
 - **App icon and launch screen:** the icon is a box of PC parts (graphics card, CPU, RAM) on gold rays with coin stacks. `icons/icon.svg` is the source; `icon-180.png` (home screen), `icon-192.png` and `icon-512.png` (manifest) and `icon-1024.png` (App Store, not in the offline cache) are rendered from it with Playwright, with no transparency. The launch screen (`#splash` in `index.html`, with its own copy of the icon inline so the preview needs no image files) shows for at least 0.7 s, then `hideSplash` fades it after the first frame. In the Capacitor app, use the same design for the native launch screen.
-- **Service worker:** `sw.js` serves cached files and refreshes them in the background. Change its cache name (currently `pc-tycoon-v32`) when shipping changed files, so the installed app picks them up.
+- **Service worker:** `sw.js` serves cached files and refreshes them in the background. Change its cache name (currently `pc-tycoon-v33`) when shipping changed files, so the installed app picks them up.
 
 ## Where things are
 
