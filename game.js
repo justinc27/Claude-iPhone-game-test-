@@ -148,7 +148,7 @@ function freshState(keep = {}) {
     // the daily login calendar (next day to claim, weeks finished, dates claimed and shown), the 2× Income boost
     // (seconds left, and ads watched today), Remove Ads, and total play time (full-screen ads wait 10 minutes)
     login: keep.login || { day: 0, week: 0, last: '', shown: '' },
-    boost: keep.boost || { left: 0, day: '', watched: 0 },
+    boost: keep.boost || { left: 0, day: '', watched: 0, streak: 0, seen: '' },
     noAds: !!keep.noAds, playTime: keep.playTime || 0,
     reviewAt: keep.reviewAt || 0,   // when Apple's rating box was last asked for (ms)
     // VIP shoppers: seconds of play until the next one, VIPs served, and perfect visits (everything on their list)
@@ -211,7 +211,7 @@ function mergeSave(s) {
   merged.piles = Array.isArray(s.piles) ? s.piles : [0, 0];
   merged.storeUp = Object.assign({ ads: 0, displays: 0, tools: 0 }, s.storeUp || {});
   merged.login = Object.assign({ day: 0, week: 0, last: '', shown: '' }, s.login || {});
-  merged.boost = Object.assign({ left: 0, day: '', watched: 0 }, s.boost || {});
+  merged.boost = Object.assign({ left: 0, day: '', watched: 0, streak: 0, seen: '' }, s.boost || {});
   return merged;
 }
 function load() {
@@ -3329,6 +3329,7 @@ function cashGlow() { const m = $('#money'); m.classList.remove('bump', 'cash-gl
 function bumpMoney() { const m = $('#money'); m.classList.remove('bump'); void m.offsetWidth; m.classList.add('bump'); }
 let hudTimer = 0;
 function updateHud(dt) {
+  boostStreak();   // opening the game counts toward the 2× Income login streak
   if (!(shownMoney <= state.money)) shownMoney = state.money;   // spending shows at once
   else if (shownMoney < state.money && time >= moneyHoldUntil) shownMoney = Math.min(state.money, shownMoney + Math.max(1, (state.money - shownMoney) * Math.min(1, dt * 6)));
   const mt = fmt(Math.floor(shownMoney));
@@ -3555,7 +3556,7 @@ function showSettings() {
 // Reports wait in a queue (its own localStorage key, so it survives Franchise and reset) until they send:
 // offline, or before BUG_FORM.url is filled in, they stay queued and go out later (flushBugs on load, on
 // reconnect and on returning to the app). At most BUG_LIMIT reports an hour. No name, email or account is sent.
-const GAME_VERSION = 'v35';   // shown in bug reports; keep it in step with the sw.js cache name
+const GAME_VERSION = 'v36';   // shown in bug reports; keep it in step with the sw.js cache name
 const BUG_FORM = {
   url: '',   // placeholder: the form's https://docs.google.com/forms/d/e/<id>/formResponse address
   fields: { type: 'entry.0', text: 'entry.0', version: 'entry.0', device: 'entry.0', store: 'entry.0' },   // each question's entry id
@@ -3919,12 +3920,20 @@ function maybeAskReview() {
 
 // ---------- 2× Income boost ----------
 // Each ad adds 5 minutes more than the last one today (5, 10, 15 … 40 min), stacking up to 4 hours, 8 ads a day.
-// The steps start over each day. The timer only runs while you play.
-const BOOST_STEP = 5 * 60, BOOST_MAX = 4 * 3600, BOOST_PER_DAY = 8;
+// The steps start over each day. A login streak (days in a row the game is opened) adds 5 min to the first ad
+// for each day, up to day 7 (35, 40 … 70 min); missing a day starts it over. The timer only runs while you play.
+const BOOST_STREAK_MAX = 7, BOOST_STEP = 5 * 60, BOOST_MAX = 4 * 3600, BOOST_PER_DAY = 8;
 function boostMult() { return state.boost.left > 0 ? 2 : 1; }
 function baseRate() { return state.rateBase || state.rate; }
 function boostToday() { const b = state.boost; if (b.day !== todayKey()) { b.day = todayKey(); b.watched = 0; } return b; }
-function boostNextAdd() { return BOOST_STEP * (boostToday().watched + 1); }
+function yesterdayKey() { const d = new Date(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
+// Days in a row the game has been opened (counted once a day), capped for the boost bonus
+function boostStreak() {
+  const b = state.boost, t = todayKey();
+  if (b.seen !== t) { b.streak = b.seen === yesterdayKey() ? (b.streak || 0) + 1 : 1; b.seen = t; }
+  return Math.min(BOOST_STREAK_MAX, b.streak);
+}
+function boostNextAdd() { return BOOST_STEP * (boostStreak() + Math.min(BOOST_PER_DAY - 1, boostToday().watched)); }
 function boostCanAdd() { const b = boostToday(); return b.watched < BOOST_PER_DAY && b.left < BOOST_MAX - 60; }
 function addBoost(sec) { state.boost.left = Math.min(BOOST_MAX, state.boost.left + sec); }
 function fmtClock(s) {
@@ -3943,9 +3952,10 @@ function showBoost() {
     : b.left >= BOOST_MAX - 60 ? 'Your boost is full (4 hours max)' : `${b.watched} of ${BOOST_PER_DAY} used today`;
   showModal(`<div class="sheet-head"><h2>⚡ 2× Income</h2><button class="icon-btn small" data-act="close" aria-label="Close">✕</button></div>
     <p class="sheet-p">Everything you earn is doubled while the timer runs. It only counts down while you play.</p>
+    <p class="sheet-p boost-streak">🔥 <b>Day ${state.boost.streak} in a row:</b> today's ads start at ${boostStreak() * BOOST_STEP / 60} min. ${boostStreak() < BOOST_STREAK_MAX ? `Come back tomorrow for +5 min (best at day ${BOOST_STREAK_MAX}).` : 'Top streak bonus!'}</p>
     <div class="boost-row"><b id="boostLeft">${b.left > 0 ? fmtClock(b.left) + ' left' : 'Not running'}</b><span>max 4:00:00</span></div>
     <div class="meter big"><i id="boostBar" style="width:${b.left / BOOST_MAX * 100}%"></i></div>
-    <button class="btn ${can ? 'green' : 'disabled'}" data-act="boostAdd">${adLabel(`${state.noAds ? 'Add' : 'Watch for'} +${Math.min(BOOST_PER_DAY, b.watched + 1) * BOOST_STEP / 60} min`)}<small>${sub}</small></button>
+    <button class="btn ${can ? 'green' : 'disabled'}" data-act="boostAdd">${adLabel(`${state.noAds ? 'Add' : 'Watch for'} +${boostNextAdd() / 60} min`)}<small>${sub}</small></button>
     ${state.noAds ? '<div class="ad-note">🚫 You own Remove Ads, so boosts are free.</div>' : ''}`, true);
 }
 
